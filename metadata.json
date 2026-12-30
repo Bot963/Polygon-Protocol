@@ -1,0 +1,6 @@
+{
+  "name": "POLYGON PROTOCOL",
+  "description": "A 2.5D top-down arcade bullet-hell game where you morph between Triangle, Square, and Circle 3D forms to absorb matching fire, evolve into radiant polyhedra, and defeat The Architect.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -11,8 +11,21 @@ import {
   Users,
   Zap,
   RefreshCw,
+  Trophy,
+  ChevronDown,
+  ChevronUp,
+  Send,
 } from 'lucide-react';
 import { Game } from './game/Game';
+import {
+  LeaderboardEntry,
+  LeaderboardStatus,
+  fetchTopScores,
+  getSavedCallsign,
+  initLeaderboard,
+  saveCallsign,
+  submitScore,
+} from './game/LeaderboardService';
 import {
   EvolutionState,
   FORM_META,
@@ -86,12 +99,137 @@ function ShapeIcon({ type, size = 22 }: { type: ShapeType; size?: number }) {
   );
 }
 
+function shapeBadgeColor(shape: string): string {
+  const s = shape.toUpperCase();
+  if (s.includes('OCTAGON')) return '#FFE066';
+  if (s.includes('PENTAGON')) return '#00F0FF';
+  if (s.includes('SQUARE')) return '#FFB800';
+  if (s.includes('CIRCLE')) return '#FF007A';
+  return '#00F0FF';
+}
+
+function formatShapeShort(shape: string): string {
+  const s = shape.toUpperCase();
+  if (s.includes('OCTAGON')) return 'OCTAGON';
+  if (s.includes('PENTAGON')) return 'PENTAGON';
+  return s;
+}
+
+function LeaderboardTable({
+  status,
+  entries,
+  highlightName,
+  highlightScore,
+  compact = false,
+}: {
+  status: LeaderboardStatus;
+  entries: LeaderboardEntry[];
+  highlightName?: string;
+  highlightScore?: number;
+  compact?: boolean;
+}) {
+  if (status === 'loading') {
+    return (
+      <div className="py-4 text-center text-[11px] font-mono text-cyan-300/80">
+        SYNCING TOP PROTOCOLS...
+      </div>
+    );
+  }
+  if (status === 'offline') {
+    return (
+      <div className="py-3 text-center text-[11px] font-mono text-slate-400">
+        LEADERBOARD OFFLINE · LOCAL MODE ACTIVE
+      </div>
+    );
+  }
+  if (entries.length === 0) {
+    return (
+      <div className="py-4 text-center text-[11px] font-mono text-slate-400">
+        NO PROTOCOLS LOGGED YET
+      </div>
+    );
+  }
+
+  return (
+    <div className={`overflow-x-auto ${compact ? 'max-h-44 overflow-y-auto' : 'max-h-56 overflow-y-auto'}`}>
+      <table className="w-full text-left border-collapse font-mono text-[11px]">
+        <thead>
+          <tr className="text-[9px] tracking-widest text-slate-400 border-b border-white/10">
+            <th className="py-1.5 pr-2 w-8">#</th>
+            <th className="py-1.5 pr-2">CALLSIGN</th>
+            <th className="py-1.5 pr-2 hidden sm:table-cell">SHAPE</th>
+            <th className="py-1.5 pr-2 text-right">WV</th>
+            <th className="py-1.5 text-right">SCORE</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((entry, idx) => {
+            const isHighlighted =
+              highlightName &&
+              highlightScore !== undefined &&
+              entry.name === highlightName &&
+              entry.score === Math.floor(highlightScore);
+            const rankColor =
+              idx === 0 ? '#FFE066' : idx === 1 ? '#E2E8F0' : idx === 2 ? '#FFB800' : '#94A3B8';
+            return (
+              <tr
+                key={entry.id}
+                className={`border-b border-white/5 last:border-b-0 ${isHighlighted ? 'bg-cyan-400/15' : ''}`}
+              >
+                <td className="py-1.5 pr-2 font-bold tabular-nums" style={{ color: rankColor }}>
+                  {idx + 1}
+                </td>
+                <td className="py-1.5 pr-2 font-semibold text-white truncate max-w-[110px]">
+                  {entry.name}
+                </td>
+                <td
+                  className="py-1.5 pr-2 text-[10px] hidden sm:table-cell whitespace-nowrap"
+                  style={{ color: shapeBadgeColor(entry.shape) }}
+                >
+                  {formatShapeShort(entry.shape)}
+                </td>
+                <td className="py-1.5 pr-2 text-right text-slate-300 tabular-nums">
+                  {entry.wave}
+                </td>
+                <td className="py-1.5 text-right font-bold text-cyan-300 tabular-nums">
+                  {entry.score.toLocaleString()}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const gameRef = useRef<Game | null>(null);
   const [hud, setHud] = useState<HudState>(() => createInitialHudState());
   const [joinInput, setJoinInput] = useState('');
   const [copied, setCopied] = useState(false);
+
+  // Firebase Live Leaderboard state
+  const [lbOpen, setLbOpen] = useState(false);
+  const [lbStatus, setLbStatus] = useState<LeaderboardStatus>('idle');
+  const [lbEntries, setLbEntries] = useState<LeaderboardEntry[]>([]);
+  const [callsign, setCallsign] = useState<string>(() => getSavedCallsign());
+  const [submitting, setSubmitting] = useState(false);
+  const [submittedScore, setSubmittedScore] = useState<number | null>(null);
+  const [submitFailed, setSubmitFailed] = useState(false);
+  const prevPhaseRef = useRef<GamePhase>(GamePhase.MENU);
+
+  const loadLeaderboard = async () => {
+    setLbStatus('loading');
+    const res = await fetchTopScores();
+    if (res.ok) {
+      setLbEntries(res.entries);
+      setLbStatus('ready');
+    } else {
+      setLbStatus('offline');
+    }
+  };
 
   useEffect(() => {
     const container = mountRef.current;
@@ -102,11 +240,54 @@ export default function App() {
     });
     gameRef.current = game;
 
+    // Initialize Firebase anonymously in the background without blocking startup
+    initLeaderboard().then((ok) => {
+      if (!ok) setLbStatus('offline');
+    });
+
     return () => {
       game.dispose();
       gameRef.current = null;
     };
   }, []);
+
+  // Reset submission state & refresh live standings whenever entering Game Over
+  useEffect(() => {
+    const prev = prevPhaseRef.current;
+    prevPhaseRef.current = hud.phase;
+    if (hud.phase === GamePhase.GAMEOVER && prev !== GamePhase.GAMEOVER) {
+      setSubmittedScore(null);
+      setSubmitFailed(false);
+      setSubmitting(false);
+      loadLeaderboard();
+    }
+  }, [hud.phase]);
+
+  const handleToggleLeaderboard = () => {
+    const next = !lbOpen;
+    setLbOpen(next);
+    if (next) {
+      loadLeaderboard();
+    }
+  };
+
+  const handleTransmitScore = async () => {
+    if (submitting || submittedScore !== null || lbStatus === 'offline') return;
+    const cleaned = callsign.trim().toUpperCase().slice(0, 12) || 'ANON';
+    setCallsign(cleaned);
+    saveCallsign(cleaned);
+    setSubmitting(true);
+    setSubmitFailed(false);
+    const ok = await submitScore(cleaned, hud.score, hud.wave, hud.highestShapeLabel);
+    setSubmitting(false);
+    if (ok) {
+      setSubmittedScore(Math.floor(hud.score));
+      await loadLeaderboard();
+    } else {
+      setSubmitFailed(true);
+      setLbStatus('offline');
+    }
+  };
 
   const handleCopyCode = () => {
     if (!hud.roomCode) return;
@@ -669,9 +850,41 @@ export default function App() {
               )}
             </div>
 
+            {/* Collapsible Live Global Leaderboard Panel */}
+            <div className="mt-3 rounded-lg border border-amber-400/25 bg-black/45 overflow-hidden text-left">
+              <button
+                type="button"
+                onClick={handleToggleLeaderboard}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-mono font-semibold tracking-widest text-amber-300 hover:bg-white/5 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Trophy className="w-3.5 h-3.5" />
+                  TOP PROTOCOLS · GLOBAL
+                </span>
+                {lbOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </button>
+
+              {lbOpen && (
+                <div className="px-3.5 pb-3 pt-1 border-t border-white/10">
+                  <LeaderboardTable status={lbStatus} entries={lbEntries} />
+                  {lbStatus === 'ready' && (
+                    <div className="mt-2 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={loadLeaderboard}
+                        className="text-[10px] font-mono text-slate-400 hover:text-cyan-300 cursor-pointer"
+                      >
+                        REFRESH
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             {hud.bestScore > 0 && (
-              <div className="text-[11px] font-mono text-slate-400 mt-4 tabular-nums">
-                BEST SCORE · {hud.bestScore.toLocaleString()}
+              <div className="text-[11px] font-mono text-slate-400 mt-3 tabular-nums">
+                LOCAL BEST · {hud.bestScore.toLocaleString()}
               </div>
             )}
           </div>
@@ -744,63 +957,129 @@ export default function App() {
 
       {/* GAME OVER OVERLAY */}
       {hud.phase === GamePhase.GAMEOVER && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center p-4">
-          <div className="pp-overlay-card w-full max-w-lg rounded-xl p-7 text-center">
-            <div className="text-xs font-mono tracking-[0.25em] text-rose-400 mb-1">
+        <div className="fixed inset-0 z-30 flex items-center justify-center p-3 md:p-4 overflow-y-auto">
+          <div className="pp-overlay-card w-full max-w-lg rounded-xl p-5 md:p-6 text-center my-auto">
+            <div className="text-[10px] md:text-xs font-mono tracking-[0.25em] text-rose-400 mb-1">
               HULL BREACHED
             </div>
             <h2
-              className="text-3xl md:text-4xl font-extrabold tracking-tight text-white mb-5"
+              className="text-2xl md:text-4xl font-extrabold tracking-tight text-white mb-4"
               style={{ fontFamily: 'var(--font-display)' }}
             >
               PROTOCOL TERMINATED
             </h2>
 
-            <div className="grid grid-cols-2 gap-2.5 text-left mb-6">
-              <div className="rounded-lg bg-black/40 border border-white/10 p-3">
-                <div className="text-[10px] font-mono text-slate-400">FINAL SCORE</div>
-                <div className="text-2xl font-bold font-mono tabular-nums text-cyan-300 mt-0.5">
+            <div className="grid grid-cols-2 gap-2 text-left mb-4">
+              <div className="rounded-lg bg-black/40 border border-white/10 p-2.5">
+                <div className="text-[9px] font-mono text-slate-400">FINAL SCORE</div>
+                <div className="text-xl md:text-2xl font-bold font-mono tabular-nums text-cyan-300 mt-0.5">
                   {hud.score.toLocaleString()}
                 </div>
               </div>
-              <div className="rounded-lg bg-black/40 border border-white/10 p-3">
-                <div className="text-[10px] font-mono text-slate-400">BEST SCORE</div>
-                <div className="text-2xl font-bold font-mono tabular-nums text-amber-300 mt-0.5">
+              <div className="rounded-lg bg-black/40 border border-white/10 p-2.5">
+                <div className="text-[9px] font-mono text-slate-400">BEST SCORE</div>
+                <div className="text-xl md:text-2xl font-bold font-mono tabular-nums text-amber-300 mt-0.5">
                   {hud.bestScore.toLocaleString()}
                 </div>
               </div>
-              <div className="rounded-lg bg-black/40 border border-white/10 p-3">
-                <div className="text-[10px] font-mono text-slate-400">SURVIVAL TIME</div>
-                <div className="text-lg font-bold font-mono tabular-nums text-white mt-0.5">
+              <div className="rounded-lg bg-black/40 border border-white/10 p-2.5">
+                <div className="text-[9px] font-mono text-slate-400">SURVIVAL TIME</div>
+                <div className="text-base font-bold font-mono tabular-nums text-white mt-0.5">
                   {formatTime(hud.survivalTime)}
                 </div>
               </div>
-              <div className="rounded-lg bg-black/40 border border-white/10 p-3">
-                <div className="text-[10px] font-mono text-slate-400">BULLETS ABSORBED</div>
-                <div className="text-lg font-bold font-mono tabular-nums text-pink-400 mt-0.5">
+              <div className="rounded-lg bg-black/40 border border-white/10 p-2.5">
+                <div className="text-[9px] font-mono text-slate-400">BULLETS ABSORBED</div>
+                <div className="text-base font-bold font-mono tabular-nums text-pink-400 mt-0.5">
                   {hud.bulletsAbsorbed}
                 </div>
               </div>
-              <div className="col-span-2 rounded-lg bg-black/40 border border-white/10 p-3 flex items-center justify-between">
+              <div className="col-span-2 rounded-lg bg-black/40 border border-white/10 p-2.5 flex items-center justify-between">
                 <div>
-                  <div className="text-[10px] font-mono text-slate-400">HIGHEST SHAPE REACHED</div>
-                  <div className="text-sm font-bold tracking-wider text-amber-300 mt-0.5">
+                  <div className="text-[9px] font-mono text-slate-400">HIGHEST SHAPE REACHED</div>
+                  <div className="text-xs md:text-sm font-bold tracking-wider text-amber-300 mt-0.5">
                     {hud.highestShapeLabel}
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-[10px] font-mono text-slate-400">WAVE / DEFEATED</div>
-                  <div className="text-sm font-mono tabular-nums text-slate-200 mt-0.5">
+                  <div className="text-[9px] font-mono text-slate-400">WAVE / DEFEATED</div>
+                  <div className="text-xs md:text-sm font-mono tabular-nums text-slate-200 mt-0.5">
                     W{hud.wave} · {hud.enemiesDefeated}
                   </div>
                 </div>
               </div>
             </div>
 
+            {/* Global Leaderboard Submission */}
+            <div className="rounded-lg border border-amber-400/25 bg-black/45 p-3 text-left mb-4">
+              <div className="flex items-center justify-between text-[10px] font-mono font-semibold tracking-widest text-amber-300 mb-2">
+                <span className="flex items-center gap-1.5">
+                  <Trophy className="w-3.5 h-3.5" />
+                  GLOBAL LEADERBOARD
+                </span>
+                {submittedScore !== null && (
+                  <span className="text-emerald-400 flex items-center gap-1">
+                    <Check className="w-3 h-3" /> TRANSMITTED
+                  </span>
+                )}
+              </div>
+
+              {lbStatus !== 'offline' ? (
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 mb-2.5">
+                  <input
+                    type="text"
+                    value={callsign}
+                    onChange={(e) => {
+                      const val = e.target.value
+                        .toUpperCase()
+                        .replace(/[^A-Z0-9 _-]/g, '')
+                        .slice(0, 12);
+                      setCallsign(val);
+                      saveCallsign(val);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleTransmitScore();
+                    }}
+                    placeholder="CALLSIGN (MAX 12)"
+                    maxLength={12}
+                    disabled={submittedScore !== null || submitting}
+                    className="flex-1 min-w-0 px-3 py-2 rounded-md bg-black/65 border border-cyan-400/35 text-xs font-mono tracking-wider text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400 disabled:opacity-50"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleTransmitScore}
+                    disabled={submittedScore !== null || submitting}
+                    className="px-3.5 py-2 rounded-md text-xs font-mono font-bold tracking-wider flex items-center justify-center gap-1.5 bg-amber-400/20 hover:bg-amber-400/35 border border-amber-400/60 text-amber-200 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    <Send className="w-3 h-3" />
+                    {submittedScore !== null
+                      ? 'LOGGED'
+                      : submitting
+                        ? 'SENDING...'
+                        : 'TRANSMIT SCORE'}
+                  </button>
+                </div>
+              ) : (
+                submitFailed && (
+                  <div className="text-[10px] font-mono text-rose-400 mb-2">
+                    Unable to reach leaderboard server right now.
+                  </div>
+                )
+              )}
+
+              <LeaderboardTable
+                status={lbStatus}
+                entries={lbEntries}
+                highlightName={submittedScore !== null ? callsign || 'ANON' : undefined}
+                highlightScore={submittedScore ?? undefined}
+                compact
+              />
+            </div>
+
             <button
               type="button"
               onClick={() => gameRef.current?.startGame()}
-              className="w-full py-3.5 rounded-lg text-sm md:text-base font-bold tracking-[0.14em] text-[#06060C] bg-[#00F0FF] hover:bg-[#5df7ff] transition-colors cursor-pointer"
+              className="w-full py-3 rounded-lg text-sm md:text-base font-bold tracking-[0.14em] text-[#06060C] bg-[#00F0FF] hover:bg-[#5df7ff] transition-colors cursor-pointer"
               style={{
                 fontFamily: 'var(--font-display)',
                 boxShadow: '0 0 24px rgba(0,240,255,0.4)',

@@ -1,45 +1,67 @@
 import * as THREE from 'three';
 
-interface ShardParticle {
+// Hoisted module-scope scratch objects for zero-GC updates
+const _mat4 = new THREE.Matrix4();
+const _pos = new THREE.Vector3();
+const _quat = new THREE.Quaternion();
+const _euler = new THREE.Euler();
+const _scale = new THREE.Vector3();
+const _color = new THREE.Color();
+
+interface ShardData {
   active: boolean;
-  mesh: THREE.Mesh;
-  mat: THREE.MeshStandardMaterial;
+  x: number;
+  y: number;
+  z: number;
   vx: number;
   vy: number;
   vz: number;
+  ex: number;
+  ey: number;
+  ez: number;
   rx: number;
   ry: number;
   rz: number;
   life: number;
   maxLife: number;
   baseScale: number;
+  colorHex: number;
 }
 
-interface RingWave {
+interface RingData {
   active: boolean;
-  mesh: THREE.Mesh;
-  mat: THREE.MeshBasicMaterial;
+  x: number;
+  y: number;
+  z: number;
   life: number;
   maxLife: number;
-  maxRadius: number;
   startRadius: number;
+  maxRadius: number;
+  colorHex: number;
 }
 
-interface TrailParticle {
+interface TrailData {
   active: boolean;
-  mesh: THREE.Mesh;
-  mat: THREE.MeshBasicMaterial;
+  x: number;
+  y: number;
+  z: number;
+  ex: number;
+  ey: number;
   life: number;
   maxLife: number;
   startScale: number;
+  colorHex: number;
 }
 
-interface GhostImage {
+interface GhostData {
   active: boolean;
-  mesh: THREE.Mesh;
-  mat: THREE.MeshBasicMaterial;
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
   life: number;
   maxLife: number;
+  colorHex: number;
 }
 
 interface ScorchDecal {
@@ -50,132 +72,136 @@ interface ScorchDecal {
   maxLife: number;
 }
 
+/**
+ * Instanced zero-allocation particle & debris system:
+ * - 3 InstancedMesh batches for shards & metallic armor chunks (100 + 100 + 60)
+ * - 1 InstancedMesh batch for shockwave rings (36)
+ * - 1 InstancedMesh batch for thruster/trail exhaust particles (160)
+ * - 1 InstancedMesh batch for Phase-Dash wireframe ghosts (16)
+ * - Compact 24-slot floor scorch decal pool
+ *
+ * Reduces ~440 individual draw calls down to ~7 total draw calls with identical HDR bloom!
+ */
 export class ParticleSystem {
   public readonly group = new THREE.Group();
 
-  private readonly shards: ShardParticle[] = [];
-  private readonly rings: RingWave[] = [];
-  private readonly trails: TrailParticle[] = [];
-  private readonly ghosts: GhostImage[] = [];
+  private readonly tetraShards: ShardData[] = [];
+  private readonly octaShards: ShardData[] = [];
+  private readonly armorShards: ShardData[] = [];
+  private readonly rings: RingData[] = [];
+  private readonly trails: TrailData[] = [];
+  private readonly ghosts: GhostData[] = [];
   private readonly scorches: ScorchDecal[] = [];
 
-  private readonly sharedShardGeos: THREE.BufferGeometry[];
-  private readonly sharedRingGeo: THREE.BufferGeometry;
-  private readonly sharedTrailGeo: THREE.BufferGeometry;
-  private readonly sharedGhostGeo: THREE.BufferGeometry;
-  private readonly sharedScorchGeo: THREE.BufferGeometry;
+  private readonly instTetra: THREE.InstancedMesh;
+  private readonly instOcta: THREE.InstancedMesh;
+  private readonly instArmor: THREE.InstancedMesh;
+  private readonly instRings: THREE.InstancedMesh;
+  private readonly instTrails: THREE.InstancedMesh;
+  private readonly instGhosts: THREE.InstancedMesh;
+
+  private readonly geoTetra: THREE.BufferGeometry;
+  private readonly geoOcta: THREE.BufferGeometry;
+  private readonly geoArmor: THREE.BufferGeometry;
+  private readonly geoRing: THREE.BufferGeometry;
+  private readonly geoTrail: THREE.BufferGeometry;
+  private readonly geoGhost: THREE.BufferGeometry;
+  private readonly geoScorch: THREE.BufferGeometry;
+
+  private readonly matGlowAdditive: THREE.MeshBasicMaterial;
+  private readonly matArmor: THREE.MeshStandardMaterial;
+  private readonly matGhost: THREE.MeshBasicMaterial;
+
   private scorchTexture: THREE.Texture | null = null;
+  private nextScorchIdx = 0;
 
   constructor() {
-    this.sharedShardGeos = [
-      new THREE.TetrahedronGeometry(0.32, 0),
-      new THREE.OctahedronGeometry(0.28, 0),
-      new THREE.BoxGeometry(0.3, 0.14, 0.24), // metallic armor plate chunk
-    ];
-    this.sharedRingGeo = new THREE.TorusGeometry(1.0, 0.07, 8, 36);
-    this.sharedRingGeo.rotateX(Math.PI / 2);
-    this.sharedTrailGeo = new THREE.OctahedronGeometry(0.2, 0);
-    this.sharedGhostGeo = new THREE.IcosahedronGeometry(0.75, 0);
-    this.sharedScorchGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    this.geoTetra = new THREE.TetrahedronGeometry(0.32, 0);
+    this.geoOcta = new THREE.OctahedronGeometry(0.28, 0);
+    this.geoArmor = new THREE.BoxGeometry(0.3, 0.14, 0.24);
+    this.geoRing = new THREE.TorusGeometry(1.0, 0.07, 8, 36);
+    this.geoRing.rotateX(Math.PI / 2);
+    this.geoTrail = new THREE.OctahedronGeometry(0.2, 0);
+    this.geoGhost = new THREE.IcosahedronGeometry(0.75, 0);
+    this.geoScorch = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
-    // Pre-allocate shard + tumbling metallic debris pool
-    for (let i = 0; i < 180; i++) {
-      const isArmorChunk = i % 3 === 2;
-      const mat = new THREE.MeshStandardMaterial({
-        color: isArmorChunk ? 0x262c3d : 0xffffff,
-        emissive: isArmorChunk ? 0x111520 : 0xffffff,
-        emissiveIntensity: isArmorChunk ? 0.35 : 1.65,
-        roughness: isArmorChunk ? 0.32 : 0.2,
-        metalness: isArmorChunk ? 0.88 : 0.35,
-        transparent: true,
-        opacity: 1,
-      });
-      const mesh = new THREE.Mesh(this.sharedShardGeos[i % this.sharedShardGeos.length], mat);
-      mesh.visible = false;
-      this.group.add(mesh);
-      this.shards.push({
-        active: false,
-        mesh,
-        mat,
-        vx: 0,
-        vy: 0,
-        vz: 0,
-        rx: 0,
-        ry: 0,
-        rz: 0,
-        life: 0,
-        maxLife: 0.8,
-        baseScale: 1,
-      });
-    }
+    // HDR Additive BasicMaterial: scaling instanceColor by (1 - p) yields smooth fade-to-black in bloom!
+    this.matGlowAdditive = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 1,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
 
-    // Shockwave rings
-    for (let i = 0; i < 28; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.9,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      });
-      const mesh = new THREE.Mesh(this.sharedRingGeo, mat);
-      mesh.visible = false;
-      this.group.add(mesh);
+    this.matArmor = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.36,
+      metalness: 0.35,
+    });
+
+    this.matGhost = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 1,
+      wireframe: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+
+    this.instTetra = this.makeInstanced(this.geoTetra, this.matGlowAdditive, 100);
+    this.instOcta = this.makeInstanced(this.geoOcta, this.matGlowAdditive, 100);
+    this.instArmor = this.makeInstanced(this.geoArmor, this.matArmor, 60);
+    this.instRings = this.makeInstanced(this.geoRing, this.matGlowAdditive, 36);
+    this.instTrails = this.makeInstanced(this.geoTrail, this.matGlowAdditive, 160);
+    this.instGhosts = this.makeInstanced(this.geoGhost, this.matGhost, 16);
+
+    for (let i = 0; i < 100; i++) this.tetraShards.push(this.createEmptyShard());
+    for (let i = 0; i < 100; i++) this.octaShards.push(this.createEmptyShard());
+    for (let i = 0; i < 60; i++) this.armorShards.push(this.createEmptyShard());
+    for (let i = 0; i < 36; i++) {
       this.rings.push({
         active: false,
-        mesh,
-        mat,
+        x: 0,
+        y: 0,
+        z: 0,
         life: 0,
         maxLife: 0.4,
         startRadius: 0.5,
         maxRadius: 4,
+        colorHex: 0xffffff,
       });
     }
-
-    // Glowing trail particles
-    for (let i = 0; i < 100; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0x00f0ff,
-        transparent: true,
-        opacity: 0.7,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      });
-      const mesh = new THREE.Mesh(this.sharedTrailGeo, mat);
-      mesh.visible = false;
-      this.group.add(mesh);
+    for (let i = 0; i < 160; i++) {
       this.trails.push({
         active: false,
-        mesh,
-        mat,
+        x: 0,
+        y: 0,
+        z: 0,
+        ex: 0,
+        ey: 0,
         life: 0,
         maxLife: 0.28,
         startScale: 1,
+        colorHex: 0x00f0ff,
       });
     }
-
-    // Phase-Dash afterimage ghosts
     for (let i = 0; i < 16; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0xff007a,
-        transparent: true,
-        opacity: 0.55,
-        wireframe: true,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(this.sharedGhostGeo, mat);
-      mesh.visible = false;
-      this.group.add(mesh);
       this.ghosts.push({
         active: false,
-        mesh,
-        mat,
+        x: 0,
+        y: 0,
+        z: 0,
+        rotY: 0,
         life: 0,
-        maxLife: 0.35,
+        maxLife: 0.32,
+        colorHex: 0xff007a,
       });
     }
 
-    // Fading floor scorch decals
+    // Fading floor scorch decals (small pool, unique alpha per decal)
     for (let i = 0; i < 24; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
@@ -183,7 +209,7 @@ export class ParticleSystem {
         opacity: 0,
         depthWrite: false,
       });
-      const mesh = new THREE.Mesh(this.sharedScorchGeo, mat);
+      const mesh = new THREE.Mesh(this.geoScorch, mat);
       mesh.position.y = -0.3;
       mesh.visible = false;
       this.group.add(mesh);
@@ -192,23 +218,65 @@ export class ParticleSystem {
         mesh,
         mat,
         life: 0,
-        maxLife: 5.5,
+        maxLife: 5.0,
       });
     }
   }
 
+  private makeInstanced(
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    maxCount: number,
+  ): THREE.InstancedMesh {
+    const inst = new THREE.InstancedMesh(geo, mat, maxCount);
+    inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    inst.frustumCulled = false;
+    inst.count = 0;
+    inst.visible = false;
+    // Initialize instanceColor buffer once up front
+    _color.setRGB(1, 1, 1);
+    for (let i = 0; i < maxCount; i++) {
+      inst.setColorAt(i, _color);
+    }
+    if (inst.instanceColor) inst.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    this.group.add(inst);
+    return inst;
+  }
+
+  private createEmptyShard(): ShardData {
+    return {
+      active: false,
+      x: 0,
+      y: 0,
+      z: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      ex: 0,
+      ey: 0,
+      ez: 0,
+      rx: 0,
+      ry: 0,
+      rz: 0,
+      life: 0,
+      maxLife: 0.8,
+      baseScale: 1,
+      colorHex: 0xffffff,
+    };
+  }
+
   public setScorchTexture(tex: THREE.Texture): void {
     this.scorchTexture = tex;
-    this.scorches.forEach((sc) => {
-      sc.mat.map = tex;
-      sc.mat.needsUpdate = true;
-    });
+    for (let i = 0; i < this.scorches.length; i++) {
+      this.scorches[i].mat.map = tex;
+      this.scorches[i].mat.needsUpdate = true;
+    }
   }
 
   public spawnScorch(x: number, z: number, radius = 2.6): void {
     if (!this.scorchTexture) return;
-    let target = this.scorches.find((s) => !s.active);
-    if (!target) target = this.scorches[0];
+    const target = this.scorches[this.nextScorchIdx];
+    this.nextScorchIdx = (this.nextScorchIdx + 1) % this.scorches.length;
     target.active = true;
     target.life = 0;
     target.maxLife = 5.0;
@@ -219,10 +287,17 @@ export class ParticleSystem {
     target.mesh.visible = true;
   }
 
-  public spawnBurst(x: number, y: number, z: number, colorHex: number, count = 14, speed = 10, scale = 1): void {
-    let spawned = 0;
-    for (let i = 0; i < this.shards.length && spawned < count; i++) {
-      const s = this.shards[i];
+  private activateShard(
+    pool: ShardData[],
+    x: number,
+    y: number,
+    z: number,
+    colorHex: number,
+    speed: number,
+    scale: number,
+  ): boolean {
+    for (let i = 0; i < pool.length; i++) {
+      const s = pool[i];
       if (s.active) continue;
       s.active = true;
       s.life = 0;
@@ -230,27 +305,34 @@ export class ParticleSystem {
       s.baseScale = scale * (0.68 + Math.random() * 0.92);
       const angle = Math.random() * Math.PI * 2;
       const spd = speed * (0.35 + Math.random() * 0.85);
+      s.x = x;
+      s.y = y < 0.25 ? 0.25 : y;
+      s.z = z;
       s.vx = Math.cos(angle) * spd;
       s.vz = Math.sin(angle) * spd;
       s.vy = 3.2 + Math.random() * 6.8 * Math.min(1.5, scale);
+      s.ex = Math.random() * Math.PI;
+      s.ey = Math.random() * Math.PI;
+      s.ez = 0;
       s.rx = (Math.random() - 0.5) * 16;
       s.ry = (Math.random() - 0.5) * 16;
       s.rz = (Math.random() - 0.5) * 16;
-      s.mesh.position.set(x, Math.max(0.25, y), z);
-      s.mesh.scale.setScalar(s.baseScale);
-      s.mesh.visible = true;
-      const isArmorChunk = i % 3 === 2;
-      if (isArmorChunk) {
-        s.mat.color.setHex(0x283044);
-        s.mat.emissive.setHex(colorHex);
-        s.mat.emissiveIntensity = 0.42;
+      s.colorHex = colorHex;
+      return true;
+    }
+    return false;
+  }
+
+  public spawnBurst(x: number, y: number, z: number, colorHex: number, count = 14, speed = 10, scale = 1): void {
+    for (let i = 0; i < count; i++) {
+      const bucket = i % 3;
+      if (bucket === 0) {
+        this.activateShard(this.tetraShards, x, y, z, colorHex, speed, scale);
+      } else if (bucket === 1) {
+        this.activateShard(this.octaShards, x, y, z, colorHex, speed, scale);
       } else {
-        s.mat.color.setHex(colorHex);
-        s.mat.emissive.setHex(colorHex);
-        s.mat.emissiveIntensity = 1.9;
+        this.activateShard(this.armorShards, x, y, z, colorHex, speed, scale);
       }
-      s.mat.opacity = 1;
-      spawned++;
     }
     if (count >= 12) {
       this.spawnScorch(x, z, 2.2 * scale);
@@ -262,15 +344,14 @@ export class ParticleSystem {
       const r = this.rings[i];
       if (r.active) continue;
       r.active = true;
+      r.x = x;
+      r.y = y;
+      r.z = z;
       r.life = 0;
       r.maxLife = maxLife;
       r.startRadius = startRadius;
       r.maxRadius = maxRadius;
-      r.mesh.position.set(x, y, z);
-      r.mesh.scale.setScalar(startRadius);
-      r.mat.color.setHex(colorHex);
-      r.mat.opacity = 0.95;
-      r.mesh.visible = true;
+      r.colorHex = colorHex;
       return;
     }
   }
@@ -280,15 +361,15 @@ export class ParticleSystem {
       const t = this.trails[i];
       if (t.active) continue;
       t.active = true;
+      t.x = x;
+      t.y = y;
+      t.z = z;
+      t.ex = Math.random() * Math.PI;
+      t.ey = Math.random() * Math.PI;
       t.life = 0;
       t.maxLife = maxLife;
       t.startScale = startScale;
-      t.mesh.position.set(x, y, z);
-      t.mesh.scale.setScalar(startScale);
-      t.mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
-      t.mat.color.setHex(colorHex);
-      t.mat.opacity = 0.72;
-      t.mesh.visible = true;
+      t.colorHex = colorHex;
       return;
     }
   }
@@ -298,89 +379,171 @@ export class ParticleSystem {
       const g = this.ghosts[i];
       if (g.active) continue;
       g.active = true;
+      g.x = x;
+      g.y = y;
+      g.z = z;
+      g.rotY = rotationY;
       g.life = 0;
       g.maxLife = 0.32;
-      g.mesh.position.set(x, y, z);
-      g.mesh.rotation.set(0, rotationY, 0);
-      g.mesh.scale.setScalar(1.0);
-      g.mat.color.setHex(colorHex);
-      g.mat.opacity = 0.65;
-      g.mesh.visible = true;
+      g.colorHex = colorHex;
       return;
     }
   }
 
-  public update(dt: number): void {
-    for (let i = 0; i < this.shards.length; i++) {
-      const s = this.shards[i];
+  private updateShardBatch(
+    pool: ShardData[],
+    inst: THREE.InstancedMesh,
+    dt: number,
+    isArmor: boolean,
+  ): void {
+    let writeIdx = 0;
+    for (let i = 0; i < pool.length; i++) {
+      const s = pool[i];
       if (!s.active) continue;
       s.life += dt;
       if (s.life >= s.maxLife) {
         s.active = false;
-        s.mesh.visible = false;
         continue;
       }
       const p = s.life / s.maxLife;
       s.vy -= 18 * dt;
-      s.mesh.position.x += s.vx * dt;
-      s.mesh.position.y += s.vy * dt;
-      s.mesh.position.z += s.vz * dt;
-      if (s.mesh.position.y < 0.08) {
-        s.mesh.position.y = 0.08;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.z += s.vz * dt;
+      if (s.y < 0.08) {
+        s.y = 0.08;
         s.vy = Math.abs(s.vy) * 0.42;
         s.vx *= 0.72;
         s.vz *= 0.72;
       }
-      s.mesh.rotation.x += s.rx * dt;
-      s.mesh.rotation.y += s.ry * dt;
-      s.mesh.rotation.z += s.rz * dt;
-      s.mesh.scale.setScalar(s.baseScale * (1 - p * 0.8));
-      s.mat.opacity = 1 - p * p;
+      s.ex += s.rx * dt;
+      s.ey += s.ry * dt;
+      s.ez += s.rz * dt;
+      const sc = s.baseScale * (1 - p * 0.8);
+
+      _pos.set(s.x, s.y, s.z);
+      _euler.set(s.ex, s.ey, s.ez);
+      _quat.setFromEuler(_euler);
+      _scale.set(sc, sc, sc);
+      _mat4.compose(_pos, _quat, _scale);
+      inst.setMatrixAt(writeIdx, _mat4);
+
+      if (isArmor) {
+        // Metallic chunk darkened with slight accent sheen
+        _color.setHex(s.colorHex).multiplyScalar(0.32).addScalar(0.14);
+      } else {
+        // HDR glow fading smoothly to black
+        const fade = (1 - p * p) * 1.95;
+        _color.setHex(s.colorHex).multiplyScalar(fade);
+      }
+      inst.setColorAt(writeIdx, _color);
+      writeIdx++;
     }
 
+    inst.count = writeIdx;
+    inst.visible = writeIdx > 0;
+    if (writeIdx > 0) {
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    }
+  }
+
+  public update(dt: number): void {
+    this.updateShardBatch(this.tetraShards, this.instTetra, dt, false);
+    this.updateShardBatch(this.octaShards, this.instOcta, dt, false);
+    this.updateShardBatch(this.armorShards, this.instArmor, dt, true);
+
+    // Shockwave Rings batch
+    let ringIdx = 0;
     for (let i = 0; i < this.rings.length; i++) {
       const r = this.rings[i];
       if (!r.active) continue;
       r.life += dt;
       if (r.life >= r.maxLife) {
         r.active = false;
-        r.mesh.visible = false;
         continue;
       }
       const p = r.life / r.maxLife;
       const eased = 1 - (1 - p) * (1 - p);
-      r.mesh.scale.setScalar(r.startRadius + (r.maxRadius - r.startRadius) * eased);
-      r.mat.opacity = (1 - p) * 0.9;
+      const sc = r.startRadius + (r.maxRadius - r.startRadius) * eased;
+      _pos.set(r.x, r.y, r.z);
+      _quat.identity();
+      _scale.set(sc, sc, sc);
+      _mat4.compose(_pos, _quat, _scale);
+      this.instRings.setMatrixAt(ringIdx, _mat4);
+
+      _color.setHex(r.colorHex).multiplyScalar((1 - p) * 1.45);
+      this.instRings.setColorAt(ringIdx, _color);
+      ringIdx++;
+    }
+    this.instRings.count = ringIdx;
+    this.instRings.visible = ringIdx > 0;
+    if (ringIdx > 0) {
+      this.instRings.instanceMatrix.needsUpdate = true;
+      if (this.instRings.instanceColor) this.instRings.instanceColor.needsUpdate = true;
     }
 
+    // Glowing trail & exhaust particles batch
+    let trailIdx = 0;
     for (let i = 0; i < this.trails.length; i++) {
       const t = this.trails[i];
       if (!t.active) continue;
       t.life += dt;
       if (t.life >= t.maxLife) {
         t.active = false;
-        t.mesh.visible = false;
         continue;
       }
       const p = t.life / t.maxLife;
-      t.mesh.scale.setScalar(t.startScale * (1 - p));
-      t.mat.opacity = (1 - p) * 0.7;
+      const sc = t.startScale * (1 - p);
+      _pos.set(t.x, t.y, t.z);
+      _euler.set(t.ex, t.ey, 0);
+      _quat.setFromEuler(_euler);
+      _scale.set(sc, sc, sc);
+      _mat4.compose(_pos, _quat, _scale);
+      this.instTrails.setMatrixAt(trailIdx, _mat4);
+
+      _color.setHex(t.colorHex).multiplyScalar((1 - p) * 1.25);
+      this.instTrails.setColorAt(trailIdx, _color);
+      trailIdx++;
+    }
+    this.instTrails.count = trailIdx;
+    this.instTrails.visible = trailIdx > 0;
+    if (trailIdx > 0) {
+      this.instTrails.instanceMatrix.needsUpdate = true;
+      if (this.instTrails.instanceColor) this.instTrails.instanceColor.needsUpdate = true;
     }
 
+    // Phase-Dash afterimage wireframe ghosts batch
+    let ghostIdx = 0;
     for (let i = 0; i < this.ghosts.length; i++) {
       const g = this.ghosts[i];
       if (!g.active) continue;
       g.life += dt;
       if (g.life >= g.maxLife) {
         g.active = false;
-        g.mesh.visible = false;
         continue;
       }
       const p = g.life / g.maxLife;
-      g.mesh.scale.setScalar(1 + p * 0.35);
-      g.mat.opacity = (1 - p) * 0.65;
+      const sc = 1 + p * 0.35;
+      _pos.set(g.x, g.y, g.z);
+      _euler.set(0, g.rotY, 0);
+      _quat.setFromEuler(_euler);
+      _scale.set(sc, sc, sc);
+      _mat4.compose(_pos, _quat, _scale);
+      this.instGhosts.setMatrixAt(ghostIdx, _mat4);
+
+      _color.setHex(g.colorHex).multiplyScalar((1 - p) * 1.3);
+      this.instGhosts.setColorAt(ghostIdx, _color);
+      ghostIdx++;
+    }
+    this.instGhosts.count = ghostIdx;
+    this.instGhosts.visible = ghostIdx > 0;
+    if (ghostIdx > 0) {
+      this.instGhosts.instanceMatrix.needsUpdate = true;
+      if (this.instGhosts.instanceColor) this.instGhosts.instanceColor.needsUpdate = true;
     }
 
+    // Floor scorch decals
     for (let i = 0; i < this.scorches.length; i++) {
       const sc = this.scorches[i];
       if (!sc.active) continue;
@@ -396,38 +559,49 @@ export class ParticleSystem {
   }
 
   public clear(): void {
-    this.shards.forEach((s) => {
-      s.active = false;
-      s.mesh.visible = false;
-    });
-    this.rings.forEach((r) => {
-      r.active = false;
-      r.mesh.visible = false;
-    });
-    this.trails.forEach((t) => {
-      t.active = false;
-      t.mesh.visible = false;
-    });
-    this.ghosts.forEach((g) => {
-      g.active = false;
-      g.mesh.visible = false;
-    });
-    this.scorches.forEach((sc) => {
-      sc.active = false;
-      sc.mesh.visible = false;
-    });
+    for (let i = 0; i < this.tetraShards.length; i++) this.tetraShards[i].active = false;
+    for (let i = 0; i < this.octaShards.length; i++) this.octaShards[i].active = false;
+    for (let i = 0; i < this.armorShards.length; i++) this.armorShards[i].active = false;
+    for (let i = 0; i < this.rings.length; i++) this.rings[i].active = false;
+    for (let i = 0; i < this.trails.length; i++) this.trails[i].active = false;
+    for (let i = 0; i < this.ghosts.length; i++) this.ghosts[i].active = false;
+    this.instTetra.count = 0;
+    this.instTetra.visible = false;
+    this.instOcta.count = 0;
+    this.instOcta.visible = false;
+    this.instArmor.count = 0;
+    this.instArmor.visible = false;
+    this.instRings.count = 0;
+    this.instRings.visible = false;
+    this.instTrails.count = 0;
+    this.instTrails.visible = false;
+    this.instGhosts.count = 0;
+    this.instGhosts.visible = false;
+    for (let i = 0; i < this.scorches.length; i++) {
+      this.scorches[i].active = false;
+      this.scorches[i].mesh.visible = false;
+    }
   }
 
   public dispose(): void {
-    this.sharedShardGeos.forEach((g) => g.dispose());
-    this.sharedRingGeo.dispose();
-    this.sharedTrailGeo.dispose();
-    this.sharedGhostGeo.dispose();
-    this.sharedScorchGeo.dispose();
-    this.shards.forEach((s) => s.mat.dispose());
-    this.rings.forEach((r) => r.mat.dispose());
-    this.trails.forEach((t) => t.mat.dispose());
-    this.ghosts.forEach((g) => g.mat.dispose());
-    this.scorches.forEach((sc) => sc.mat.dispose());
+    this.geoTetra.dispose();
+    this.geoOcta.dispose();
+    this.geoArmor.dispose();
+    this.geoRing.dispose();
+    this.geoTrail.dispose();
+    this.geoGhost.dispose();
+    this.geoScorch.dispose();
+    this.matGlowAdditive.dispose();
+    this.matArmor.dispose();
+    this.matGhost.dispose();
+    for (let i = 0; i < this.scorches.length; i++) {
+      this.scorches[i].mat.dispose();
+    }
+    this.instTetra.dispose();
+    this.instOcta.dispose();
+    this.instArmor.dispose();
+    this.instRings.dispose();
+    this.instTrails.dispose();
+    this.instGhosts.dispose();
   }
 }

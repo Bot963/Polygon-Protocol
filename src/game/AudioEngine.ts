@@ -567,6 +567,248 @@ export class AudioEngine {
     });
   }
 
+  public playGraze(combo = 1): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const pitchBoost = Math.pow(1.035, Math.min(18, combo));
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1650 * pitchBoost, now);
+    osc.frequency.exponentialRampToValueAtTime(2480 * pitchBoost, now + 0.045);
+    g.gain.setValueAtTime(0.11, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.06);
+  }
+
+  public playCrit(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc2.type = 'sine';
+    osc.frequency.setValueAtTime(1174.66, now);
+    osc.frequency.exponentialRampToValueAtTime(2349.32, now + 0.08);
+    osc2.frequency.setValueAtTime(1760, now);
+    osc2.frequency.exponentialRampToValueAtTime(880, now + 0.11);
+    g.gain.setValueAtTime(0.15, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.connect(g);
+    osc2.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc2.start(now);
+    osc.stop(now + 0.15);
+    osc2.stop(now + 0.15);
+  }
+
+  public playColorCharge(streak = 1): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    // Pentatonic D-minor harmonic climb as streak grows!
+    const semitones = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24];
+    const idx = Math.min(semitones.length - 1, Math.max(0, streak - 1));
+    const rootFreq = 523.25 * Math.pow(2, semitones[idx] / 12);
+    const osc = this.ctx.createOscillator();
+    const harm = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    harm.type = 'triangle';
+    osc.frequency.setValueAtTime(rootFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(rootFreq * 1.18, now + 0.11);
+    harm.frequency.setValueAtTime(rootFreq * 1.5, now);
+    harm.frequency.exponentialRampToValueAtTime(rootFreq * 2.0, now + 0.12);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(g);
+    harm.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    harm.start(now);
+    osc.stop(now + 0.17);
+    harm.stop(now + 0.17);
+  }
+
+  public playNovaBlast(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const chord = [293.66, 440, 587.33, 880];
+    chord.forEach((f, i) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = i === 0 ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(f * 1.35, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.65, now + 0.36);
+      g.gain.setValueAtTime(0.12, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.4);
+    });
+  }
+
+  public playLightning(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (this.noiseBuffer) {
+      const n = this.ctx.createBufferSource();
+      n.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(3400, now);
+      bp.frequency.exponentialRampToValueAtTime(1100, now + 0.14);
+      bp.Q.value = 3.2;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.18, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      n.connect(bp);
+      bp.connect(ng);
+      ng.connect(this.sfxGain);
+      n.start(now);
+      n.stop(now + 0.16);
+    }
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(920, now);
+    osc.frequency.exponentialRampToValueAtTime(180, now + 0.12);
+    g.gain.setValueAtTime(0.1, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.14);
+  }
+
+  public playUpgradeOpen(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const freqs = [293.66, 440.0, 587.33];
+    freqs.forEach((f, idx) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f * 0.75, now + idx * 0.04);
+      osc.frequency.exponentialRampToValueAtTime(f, now + 0.28 + idx * 0.05);
+      g.gain.setValueAtTime(0.001, now + idx * 0.04);
+      g.gain.linearRampToValueAtTime(0.12, now + 0.12 + idx * 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now + idx * 0.04);
+      osc.stop(now + 0.68);
+    });
+  }
+
+  public playUpgradePick(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const chord = [440, 554.37, 659.25, 880];
+    chord.forEach((f, idx) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f, now + idx * 0.03);
+      g.gain.setValueAtTime(0.001, now + idx * 0.03);
+      g.gain.linearRampToValueAtTime(0.14, now + 0.045 + idx * 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.42 + idx * 0.03);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now + idx * 0.03);
+      osc.stop(now + 0.46 + idx * 0.03);
+    });
+  }
+
+  public playSupernovaCharge(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc2.type = 'sine';
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(320, now);
+    filter.frequency.exponentialRampToValueAtTime(2800, now + 0.58);
+    filter.Q.value = 3.2;
+
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(980, now + 0.58);
+    osc2.frequency.setValueAtTime(280, now);
+    osc2.frequency.exponentialRampToValueAtTime(1960, now + 0.58);
+
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.exponentialRampToValueAtTime(0.28, now + 0.52);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
+
+    osc.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc2.start(now);
+    osc.stop(now + 0.64);
+    osc2.stop(now + 0.64);
+  }
+
+  public playSupernovaBoom(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    // Deep cosmic sub-bass detonation
+    const sub = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(145, now);
+    sub.frequency.exponentialRampToValueAtTime(20, now + 1.28);
+    subGain.gain.setValueAtTime(0.56, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 1.35);
+    sub.connect(subGain);
+    subGain.connect(this.sfxGain);
+    sub.start(now);
+    sub.stop(now + 1.38);
+
+    // Secondary chest-thump low harmonic
+    const punch = this.ctx.createOscillator();
+    const punchGain = this.ctx.createGain();
+    punch.type = 'triangle';
+    punch.frequency.setValueAtTime(78, now);
+    punch.frequency.exponentialRampToValueAtTime(24, now + 0.72);
+    punchGain.gain.setValueAtTime(0.28, now);
+    punchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+    punch.connect(punchGain);
+    punchGain.connect(this.sfxGain);
+    punch.start(now);
+    punch.stop(now + 0.78);
+
+    // Massive broadband shockwave roar
+    if (this.noiseBuffer) {
+      const n = this.ctx.createBufferSource();
+      n.buffer = this.noiseBuffer;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(4800, now);
+      lp.frequency.exponentialRampToValueAtTime(110, now + 1.28);
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.42, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 1.32);
+      n.connect(lp);
+      lp.connect(ng);
+      ng.connect(this.sfxGain);
+      n.start(now);
+      n.stop(now + 1.36);
+    }
+  }
+
   public dispose(): void {
     this.stopMusic();
     try {

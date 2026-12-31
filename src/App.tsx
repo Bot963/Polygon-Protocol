@@ -15,6 +15,7 @@ import {
   ChevronDown,
   ChevronUp,
   Send,
+  Target,
 } from 'lucide-react';
 import { Game } from './game/Game';
 import {
@@ -27,12 +28,15 @@ import {
   submitScore,
 } from './game/LeaderboardService';
 import {
+  BossKind,
   EvolutionState,
   FORM_META,
   GamePhase,
   HudState,
   NetRole,
   ShapeType,
+  UPGRADE_CATALOG,
+  UpgradeId,
   createInitialHudState,
 } from './game/types';
 
@@ -113,6 +117,442 @@ function formatShapeShort(shape: string): string {
   if (s.includes('OCTAGON')) return 'OCTAGON';
   if (s.includes('PENTAGON')) return 'PENTAGON';
   return s;
+}
+
+function UpgradeGraphic({ id, color }: { id: UpgradeId; color: string }) {
+  const glowId = `ug-${id}`;
+  return (
+    <svg
+      viewBox="0 0 80 80"
+      className="w-16 h-16 md:w-20 md:h-20 overflow-visible shrink-0"
+      aria-hidden="true"
+    >
+      <defs>
+        <filter id={glowId} x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="2.6" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+
+      {id === 'chromatic_siphon' && (
+        <g filter={`url(#${glowId})`}>
+          <circle cx="40" cy="40" r="24" fill="none" stroke={color} strokeWidth="1.4" strokeDasharray="6 5" opacity="0.55" />
+          <path d="M12 18 Q26 24 34 34" fill="none" stroke="#00F0FF" strokeWidth="2.8" strokeLinecap="round" />
+          <path d="M68 18 Q54 24 46 34" fill="none" stroke="#FFB800" strokeWidth="2.8" strokeLinecap="round" />
+          <path d="M40 70 Q40 56 40 48" fill="none" stroke="#FF007A" strokeWidth="2.8" strokeLinecap="round" />
+          <circle cx="12" cy="18" r="3.6" fill="#00F0FF" />
+          <circle cx="68" cy="18" r="3.6" fill="#FFB800" />
+          <circle cx="40" cy="70" r="3.6" fill="#FF007A" />
+          <polygon
+            points="40,25 53,32.5 53,47.5 40,55 27,47.5 27,32.5"
+            fill={`${color}30`}
+            stroke="#FFFFFF"
+            strokeWidth="2.2"
+          />
+          <polygon points="40,32 47,36 47,44 40,48 33,44 33,36" fill={color} />
+        </g>
+      )}
+
+      {id === 'overcharge_capacitor' && (
+        <g filter={`url(#${glowId})`}>
+          {Array.from({ length: 10 }).map((_, i) => {
+            const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+            const x1 = 40 + Math.cos(a) * 24;
+            const y1 = 40 + Math.sin(a) * 24;
+            const x2 = 40 + Math.cos(a) * 31;
+            const y2 = 40 + Math.sin(a) * 31;
+            return (
+              <line
+                key={i}
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
+                stroke={i < 8 ? color : 'rgba(255,255,255,0.28)'}
+                strokeWidth="3.6"
+                strokeLinecap="round"
+              />
+            );
+          })}
+          <circle cx="40" cy="40" r="18" fill={`${color}26`} stroke={color} strokeWidth="2" />
+          <polygon
+            points="40,18 45,33 60,33 48,42 53,57 40,47 27,57 32,42 20,33 35,33"
+            fill="#FFE066"
+            stroke="#FFFFFF"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+
+      {id === 'twin_rail_needles' && (
+        <g filter={`url(#${glowId})`}>
+          <line x1="28" y1="68" x2="28" y2="30" stroke={color} strokeWidth="2" opacity="0.4" />
+          <line x1="52" y1="68" x2="52" y2="30" stroke={color} strokeWidth="2" opacity="0.4" />
+          <polygon points="28,12 36,36 28,31 20,36" fill={color} stroke="#FFFFFF" strokeWidth="1.6" strokeLinejoin="round" />
+          <polygon points="52,12 60,36 52,31 44,36" fill={color} stroke="#FFFFFF" strokeWidth="1.6" strokeLinejoin="round" />
+          <polygon points="28,34 32,58 28,53 24,58" fill="#FFFFFF" opacity="0.85" />
+          <polygon points="52,34 56,58 52,53 48,58" fill="#FFFFFF" opacity="0.85" />
+          <polyline points="14,62 40,48 66,62" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.7" />
+        </g>
+      )}
+
+      {id === 'prismatic_aegis' && (
+        <g filter={`url(#${glowId})`}>
+          <path
+            d="M14 48 C14 20 66 20 66 48"
+            fill={`${color}22`}
+            stroke={color}
+            strokeWidth="4"
+            strokeLinecap="round"
+          />
+          <path
+            d="M21 48 C21 28 59 28 59 48"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="1.8"
+            strokeDasharray="4 4"
+            opacity="0.85"
+          />
+          <polygon points="40,36 49,42 49,54 40,60 31,54 31,42" fill={`${color}35`} stroke="#FFB800" strokeWidth="2" />
+          <rect x="36" y="44" width="8" height="8" rx="1" fill="#FFE066" />
+          <circle cx="24" cy="18" r="3" fill="#FFE066" />
+          <circle cx="40" cy="13" r="3.5" fill="#00F0FF" />
+          <circle cx="56" cy="18" r="3" fill="#FF007A" />
+          <line x1="40" y1="24" x2="40" y2="16" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
+      )}
+
+      {id === 'phase_resonance' && (
+        <g filter={`url(#${glowId})`}>
+          <circle cx="40" cy="40" r="30" fill="none" stroke={color} strokeWidth="1.8" opacity="0.45" />
+          <circle cx="40" cy="40" r="22" fill="none" stroke={color} strokeWidth="2.6" strokeDasharray="10 5" opacity="0.85" />
+          <circle cx="40" cy="40" r="12" fill={`${color}35`} stroke="#FFFFFF" strokeWidth="2.4" />
+          <path d="M10 40 L24 40 M56 40 L70 40" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="22" cy="22" r="2.8" fill="#FFFFFF" opacity="0.7" />
+          <circle cx="58" cy="58" r="2.8" fill="#FFFFFF" opacity="0.7" />
+        </g>
+      )}
+
+      {id === 'overdrive_extender' && (
+        <g filter={`url(#${glowId})`}>
+          <path d="M40 40 L72 8 L76 22 Z" fill="url(#beamGrad)" opacity="0.9" />
+          <defs>
+            <linearGradient id="beamGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="45%" stopColor="#00F0FF" />
+              <stop offset="100%" stopColor="#FF007A" />
+            </linearGradient>
+          </defs>
+          <polygon
+            points="40,12 47,26 62,18 54,33 68,40 54,47 62,62 47,54 40,68 33,54 18,62 26,47 12,40 26,33 18,18 33,26"
+            fill={`${color}35`}
+            stroke="#FFE066"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <circle cx="40" cy="40" r="8" fill="#FFFFFF" />
+        </g>
+      )}
+
+      {id === 'graze_converter' && (
+        <g filter={`url(#${glowId})`}>
+          <circle cx="40" cy="40" r="26" fill="none" stroke={color} strokeWidth="1.5" strokeDasharray="4 4" opacity="0.5" />
+          <path d="M16 58 Q18 22 52 16" fill="none" stroke="#FF007A" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="52" cy="16" r="4.5" fill="#FF007A" stroke="#FFFFFF" strokeWidth="1.4" />
+          <polygon points="40,26 52,40 40,54 28,40" fill="rgba(226,232,240,0.22)" stroke="#FFFFFF" strokeWidth="2.2" />
+          <path d="M27 25 L31 28 L29 31 M33 21 L36 25" stroke="#00F0FF" strokeWidth="2.2" strokeLinecap="round" />
+        </g>
+      )}
+
+      {id === 'hull_reinforcement' && (
+        <g filter={`url(#${glowId})`}>
+          <polygon
+            points="40,10 66,24 66,54 40,70 14,54 14,24"
+            fill={`${color}20`}
+            stroke={color}
+            strokeWidth="3.2"
+            strokeLinejoin="round"
+          />
+          <polygon
+            points="40,20 56,29 56,49 40,60 24,49 24,29"
+            fill={`${color}30`}
+            stroke="#FFFFFF"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <rect x="35.5" y="29" width="9" height="22" rx="1.5" fill="#FFFFFF" />
+          <rect x="29" y="35.5" width="22" height="9" rx="1.5" fill="#FFFFFF" />
+        </g>
+      )}
+
+      {id === 'ion_afterburners' && (
+        <g filter={`url(#${glowId})`}>
+          <defs>
+            <linearGradient id="ionPlume" x1="50%" y1="0%" x2="50%" y2="100%">
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="35%" stopColor="#38BDF8" />
+              <stop offset="100%" stopColor="#0284C7" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {/* Long glowing exhaust plumes */}
+          <polygon points="22,42 30,42 26,72" fill="url(#ionPlume)" opacity="0.88" />
+          <polygon points="50,42 58,42 54,72" fill="url(#ionPlume)" opacity="0.88" />
+          <polygon points="31,40 49,40 40,76" fill="url(#ionPlume)" />
+          {/* Shock diamonds inside center plume */}
+          <polygon points="40,46 44,52 40,58 36,52" fill="#FFFFFF" opacity="0.92" />
+          <polygon points="40,59 42.5,63 40,67 37.5,63" fill="#E0F2FE" opacity="0.8" />
+          {/* Armored triple thruster bell assembly */}
+          <polygon points="20,24 32,24 31,42 21,42" fill="#1E293B" stroke={color} strokeWidth="1.8" strokeLinejoin="round" />
+          <polygon points="48,24 60,24 59,42 49,42" fill="#1E293B" stroke={color} strokeWidth="1.8" strokeLinejoin="round" />
+          <polygon points="29,12 51,12 49,40 31,40" fill="#0F172A" stroke="#FFFFFF" strokeWidth="2" strokeLinejoin="round" />
+          <rect x="33" y="20" width="14" height="5" rx="1" fill={color} />
+          {/* Upward thrust speed chevrons */}
+          <polyline points="12,18 18,12 24,18" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" opacity="0.75" />
+          <polyline points="56,18 62,12 68,18" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" opacity="0.75" />
+        </g>
+      )}
+
+      {id === 'grav_vector_thrusters' && (
+        <g filter={`url(#${glowId})`}>
+          {/* Gravity-well spiral ring being resisted */}
+          <circle cx="40" cy="40" r="28" fill="none" stroke="#F59E0B" strokeWidth="1.5" strokeDasharray="5 5" opacity="0.52" />
+          {/* Twin cyan inertial stabilizer barrier arcs */}
+          <path d="M16 50 C14 26 28 16 40 16" fill="none" stroke={color} strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M64 50 C66 26 52 16 40 16" fill="none" stroke={color} strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M22 46 C22 30 31 23 40 23 C49 23 58 30 58 46" fill="none" stroke="#FFFFFF" strokeWidth="1.5" strokeDasharray="4 3" opacity="0.82" />
+          {/* Vector thruster housing */}
+          <polygon points="31,26 49,26 54,48 40,56 26,48" fill="#0F172A" stroke="#FFFFFF" strokeWidth="2" strokeLinejoin="round" />
+          <polygon points="35,32 45,32 47,44 40,48 33,44" fill={`${color}44`} stroke={color} strokeWidth="1.6" />
+          {/* Vectoring escape exhaust jets */}
+          <polygon points="28,48 35,52 20,70" fill={color} opacity="0.88" />
+          <polygon points="52,48 45,52 60,70" fill={color} opacity="0.88" />
+          <polygon points="36,52 44,52 40,72" fill="#FFFFFF" opacity="0.92" />
+          {/* Escape arrow chevron */}
+          <polyline points="34,14 40,7 46,14" fill="none" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
+const DPAD_ARROWS = [
+  { label: 'N', dx: 0, dz: -1, x: '50%', y: '14%', rot: 0 },
+  { label: 'S', dx: 0, dz: 1, x: '50%', y: '86%', rot: 180 },
+  { label: 'W', dx: -1, dz: 0, x: '14%', y: '50%', rot: -90 },
+  { label: 'E', dx: 1, dz: 0, x: '86%', y: '50%', rot: 90 },
+] as const;
+
+function TouchDPad({ onMove }: { onMove: (dx: number, dz: number) => void }) {
+  const padRef = useRef<HTMLDivElement | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const [vec, setVec] = useState<{ x: number; z: number }>({ x: 0, z: 0 });
+
+  const updateFromEvent = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = padRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const radius = rect.width * 0.42;
+    const rx = (e.clientX - cx) / radius;
+    const ry = (e.clientY - cy) / radius;
+    const mag = Math.hypot(rx, ry);
+
+    if (mag < 0.16) {
+      setVec({ x: 0, z: 0 });
+      onMove(0, 0);
+      return;
+    }
+
+    // Snap angle to crisp 8-directional movement with zero dead-zones
+    const angle = Math.atan2(ry, rx);
+    const snapped = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+    const dx = Math.abs(Math.cos(snapped)) < 0.1 ? 0 : Math.sign(Math.cos(snapped));
+    const dz = Math.abs(Math.sin(snapped)) < 0.1 ? 0 : Math.sign(Math.sin(snapped));
+    const norm = Math.hypot(dx, dz) || 1;
+    const nx = dx / norm;
+    const nz = dz / norm;
+    setVec({ x: nx, z: nz });
+    onMove(nx, nz);
+  };
+
+  const reset = () => {
+    pointerIdRef.current = null;
+    setVec({ x: 0, z: 0 });
+    onMove(0, 0);
+  };
+
+  return (
+    <div
+      ref={padRef}
+      role="application"
+      aria-label="Movement D-Pad"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        pointerIdRef.current = e.pointerId;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        updateFromEvent(e);
+      }}
+      onPointerMove={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        updateFromEvent(e);
+      }}
+      onPointerUp={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        e.stopPropagation();
+        reset();
+      }}
+      onPointerCancel={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        e.stopPropagation();
+        reset();
+      }}
+      className="pointer-events-auto relative w-32 h-32 sm:w-36 sm:h-36 rounded-full border-2 border-cyan-400/45 bg-[#060914]/55 backdrop-blur-sm touch-none select-none shrink-0"
+      style={{
+        boxShadow: '0 0 24px rgba(0,240,255,0.16), inset 0 0 18px rgba(0,240,255,0.10)',
+      }}
+    >
+      {/* Subtle 8-way crosshair rails */}
+      <div className="pointer-events-none absolute inset-3 rounded-full border border-cyan-400/20" />
+      <div className="pointer-events-none absolute left-1/2 top-3 bottom-3 w-[1px] -translate-x-1/2 bg-cyan-400/18" />
+      <div className="pointer-events-none absolute top-1/2 left-3 right-3 h-[1px] -translate-y-1/2 bg-cyan-400/18" />
+
+      {DPAD_ARROWS.map((dir) => {
+        const active =
+          (dir.dx !== 0 && Math.sign(vec.x) === dir.dx) ||
+          (dir.dz !== 0 && Math.sign(vec.z) === dir.dz);
+        return (
+          <div
+            key={dir.label}
+            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 transition-opacity"
+            style={{
+              left: dir.x,
+              top: dir.y,
+              opacity: active ? 1 : 0.42,
+              transform: `translate(-50%, -50%) rotate(${dir.rot}deg)`,
+            }}
+          >
+            <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">
+              <polygon
+                points="8,1 15,12 1,12"
+                fill={active ? '#00F0FF' : 'rgba(0,240,255,0.35)'}
+                stroke="#00F0FF"
+                strokeWidth="1.2"
+              />
+            </svg>
+          </div>
+        );
+      })}
+
+      {/* Responsive thumb puck */}
+      <div
+        className="pointer-events-none absolute w-11 h-11 rounded-full border-2 border-cyan-300 transition-transform duration-75"
+        style={{
+          left: '50%',
+          top: '50%',
+          transform: `translate(calc(-50% + ${vec.x * 34}px), calc(-50% + ${vec.z * 34}px))`,
+          backgroundColor: vec.x !== 0 || vec.z !== 0 ? 'rgba(0,240,255,0.42)' : 'rgba(0,240,255,0.18)',
+          boxShadow: vec.x !== 0 || vec.z !== 0 ? '0 0 18px rgba(0,240,255,0.75)' : '0 0 8px rgba(0,240,255,0.3)',
+        }}
+      />
+    </div>
+  );
+}
+
+function TouchAimStick({
+  onAim,
+}: {
+  onAim: (active: boolean, dx: number, dz: number) => void;
+}) {
+  const stickRef = useRef<HTMLDivElement | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const [puck, setPuck] = useState<{ x: number; z: number; active: boolean }>({ x: 0, z: 0, active: false });
+
+  const updateFromEvent = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = stickRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const radius = rect.width * 0.36;
+    const rx = e.clientX - cx;
+    const ry = e.clientY - cy;
+    const dist = Math.hypot(rx, ry);
+    if (dist < 6) {
+      setPuck({ x: 0, z: 0, active: true });
+      return;
+    }
+    const clamped = Math.min(radius, dist);
+    const nx = rx / dist;
+    const nz = ry / dist;
+    setPuck({ x: nx * clamped, z: nz * clamped, active: true });
+    onAim(true, nx, nz);
+  };
+
+  const reset = () => {
+    pointerIdRef.current = null;
+    setPuck({ x: 0, z: 0, active: false });
+    onAim(false, 0, 0);
+  };
+
+  return (
+    <div
+      ref={stickRef}
+      role="application"
+      aria-label="Aim Joystick"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        pointerIdRef.current = e.pointerId;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        updateFromEvent(e);
+      }}
+      onPointerMove={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        updateFromEvent(e);
+      }}
+      onPointerUp={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        e.stopPropagation();
+        reset();
+      }}
+      onPointerCancel={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        e.stopPropagation();
+        reset();
+      }}
+      className="pointer-events-auto relative w-28 h-28 sm:w-32 sm:h-32 rounded-full border-2 border-pink-400/55 bg-[#120718]/60 backdrop-blur-sm touch-none select-none shrink-0"
+      style={{
+        boxShadow: '0 0 24px rgba(255,0,122,0.22), inset 0 0 18px rgba(255,0,122,0.14)',
+      }}
+    >
+      <div className="pointer-events-none absolute inset-3 rounded-full border border-pink-400/25 border-dashed" />
+      <span className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 text-[8px] font-mono font-bold tracking-widest text-pink-200/75">
+        AIM
+      </span>
+      <div
+        className="pointer-events-none absolute w-10 h-10 rounded-full border-2 border-pink-300 flex items-center justify-center"
+        style={{
+          left: '50%',
+          top: '50%',
+          transform: `translate(calc(-50% + ${puck.x}px), calc(-50% + ${puck.z}px))`,
+          backgroundColor: puck.active ? 'rgba(255,0,122,0.52)' : 'rgba(255,0,122,0.22)',
+          boxShadow: puck.active ? '0 0 18px rgba(255,0,122,0.85)' : '0 0 8px rgba(255,0,122,0.3)',
+        }}
+      >
+        <Target className="w-4 h-4 text-white" />
+      </div>
+    </div>
+  );
 }
 
 function LeaderboardTable({
@@ -375,6 +815,35 @@ export default function App() {
                 )}
               </div>
 
+              {/* Absorb Shield & Overcharge Capacitor Mini-Pips */}
+              {(hud.absorbShield > 0 || hud.upgradeStacks.overcharge_capacitor > 0) && (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {hud.absorbShield > 0 && (
+                    <div
+                      className="pp-hud-panel rounded-md px-2 py-0.5 flex items-center gap-1.5 text-[9px] font-mono"
+                      style={{
+                        borderColor: hud.absorbShield >= 100 ? 'rgba(0,240,255,0.85)' : 'rgba(0,240,255,0.3)',
+                      }}
+                    >
+                      <span className={hud.absorbShield >= 100 ? 'text-cyan-200 font-bold' : 'text-cyan-300/80'}>
+                        {hud.absorbShield >= 100 ? 'SHIELD READY' : 'SHIELD'}
+                      </span>
+                      <div className="w-12 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full bg-cyan-300 transition-[width] duration-150"
+                          style={{ width: `${Math.min(100, hud.absorbShield)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {hud.upgradeStacks.overcharge_capacitor > 0 && (
+                    <div className="pp-hud-panel rounded-md px-2 py-0.5 text-[9px] font-mono font-bold text-pink-300 border-pink-400/40 tabular-nums">
+                      CAP {hud.capacitorCharge}/10
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Teammate Mini Status / Host Waiting Code */}
               {isCoop && hud.peerConnected && (
                 <div className="pp-hud-panel rounded-md px-2 py-0.5 md:px-2.5 md:py-1 flex items-center gap-2 text-[clamp(9px,1.8vw,11px)] font-mono">
@@ -490,32 +959,113 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Boss Health Bar — THE ARCHITECT */}
-              {hud.boss.active && (
-                <div className="pp-hud-panel w-full rounded-md px-2 py-1 border-amber-400/40">
-                  <div className="flex items-center justify-between text-[9px] md:text-[10px] font-semibold tracking-wider mb-0.5">
-                    <span className="text-amber-300">{hud.boss.name}</span>
-                  </div>
-                  <div className="grid grid-cols-4 gap-0.5 h-1.5">
-                    {[
-                      { hp: hud.boss.outerHp, max: hud.boss.outerMax, color: '#FFB800' },
-                      { hp: hud.boss.midHp, max: hud.boss.midMax, color: '#FF007A' },
-                      { hp: hud.boss.innerHp, max: hud.boss.innerMax, color: '#00F0FF' },
-                      { hp: hud.boss.coreHp, max: hud.boss.coreMax, color: '#FFFFFF' },
-                    ].map((ring, idx) => (
-                      <div key={idx} className="bg-white/10 rounded-[1px] overflow-hidden">
-                        <div
-                          className="h-full transition-all duration-100"
-                          style={{
-                            width: `${Math.max(0, Math.min(100, (ring.hp / Math.max(1, ring.max)) * 100))}%`,
-                            backgroundColor: ring.color,
-                          }}
-                        />
-                      </div>
-                    ))}
-                  </div>
+              {/* Wave Progress Bar */}
+              <div className="pp-hud-panel w-full rounded-md px-2 py-0.5 md:px-2.5 md:py-1">
+                <div className="flex items-center justify-between text-[8px] md:text-[9px] font-mono tracking-widest text-slate-300 mb-0.5">
+                  <span>WAVE {hud.wave}</span>
+                  <span className="tabular-nums text-cyan-300">
+                    {Math.round(hud.waveProgress * 100)}%
+                  </span>
                 </div>
-              )}
+                <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
+                  <div
+                    className="h-full transition-[width] duration-150"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, hud.waveProgress * 100))}%`,
+                      background: 'linear-gradient(90deg, #00F0FF 0%, #FFB800 60%, #FF007A 100%)',
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* 24-Boss Integrity Bar (Module Pips + Core Reactor) */}
+              {hud.boss.active && (() => {
+                const isRing = hud.boss.kind === BossKind.RING_DREADNOUGHT;
+                const aliveMods = hud.boss.modulesHp.filter((h) => h > 0).length;
+                const totalMods = hud.boss.modulesHp.length;
+                const corePct = Math.round(
+                  Math.max(0, Math.min(100, (hud.boss.coreHp / Math.max(1, hud.boss.coreMax)) * 100)),
+                );
+                const accent = hud.boss.accentCss || (isRing ? '#FFB800' : '#FF007A');
+                const labelColor = hud.boss.accentCss || (isRing ? '#FFE066' : '#FF77C8');
+                const modLabel =
+                  totalMods >= 8
+                    ? 'TURRETS'
+                    : isRing
+                      ? 'MODULES'
+                      : 'SHIELD GENS';
+                return (
+                  <div
+                    className="pp-hud-panel w-full rounded-md px-2.5 py-1.5 shadow-lg"
+                    style={{
+                      borderColor: `${accent}99`,
+                      boxShadow: `0 0 18px ${accent}33`,
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[9px] md:text-[10px] font-bold tracking-[0.14em] mb-1">
+                      <span className="truncate uppercase" style={{ color: labelColor, fontFamily: 'var(--font-display)' }}>
+                        {hud.boss.name}
+                      </span>
+                      <span
+                        className="font-mono text-[8px] md:text-[9px] shrink-0 tabular-nums px-1.5 py-[1px] rounded-[2px] border"
+                        style={{
+                          color: aliveMods > 0 ? labelColor : '#FF4455',
+                          borderColor: aliveMods > 0 ? `${accent}66` : 'rgba(255,68,85,0.65)',
+                          backgroundColor: aliveMods > 0 ? `${accent}18` : 'rgba(255,68,85,0.16)',
+                        }}
+                      >
+                        {`${modLabel} ${aliveMods}/${totalMods}`}
+                      </span>
+                    </div>
+                    {totalMods > 0 && (
+                      <div
+                        className="grid gap-1 h-1.5 mb-1.5"
+                        style={{
+                          gridTemplateColumns: `repeat(${totalMods}, minmax(0, 1fr))`,
+                        }}
+                      >
+                        {hud.boss.modulesHp.map((mHp, idx) => {
+                          const pct = Math.max(
+                            0,
+                            Math.min(100, (mHp / Math.max(1, hud.boss.modulesMax)) * 100),
+                          );
+                          const pipColor =
+                            idx % 3 === 0 ? accent : idx % 3 === 1 ? '#00F0FF' : '#FF007A';
+                          return (
+                            <div
+                              key={idx}
+                              className="bg-white/10 rounded-[1px] overflow-hidden border border-white/10"
+                            >
+                              <div
+                                className="h-full transition-all duration-100"
+                                style={{
+                                  width: `${pct}%`,
+                                  backgroundColor: pipColor,
+                                }}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between text-[7.5px] md:text-[8.5px] font-mono tracking-wider text-slate-300/90 mb-0.5">
+                      <span style={{ color: aliveMods > 0 ? '#94A3B8' : '#FFE066' }}>
+                        {aliveMods > 0 ? 'CORE ARMORED (-55% DMG)' : 'CORE EXPOSED!'}
+                      </span>
+                      <span className="tabular-nums font-semibold text-white">{corePct}%</span>
+                    </div>
+                    <div className="w-full h-2 bg-white/10 rounded-[2px] overflow-hidden border border-white/10">
+                      <div
+                        className="h-full transition-all duration-100"
+                        style={{
+                          width: `${corePct}%`,
+                          background: `linear-gradient(90deg, ${accent} 0%, #FFE066 65%, #FFFFFF 100%)`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Transient Evolution / Wave / Boss Banner */}
               {hud.bannerAlpha > 0.02 && (
@@ -546,7 +1096,36 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-1">
+              {/* Live Near-Miss Graze Combo Readout */}
+              {hud.grazeCombo > 0 && (
+                <div className="pp-hud-panel rounded-md px-2 py-0.5 border-white/35 flex flex-col items-end min-w-[78px]">
+                  <span className="text-[9px] md:text-[10px] font-mono font-bold tracking-wider text-white tabular-nums">
+                    GRAZE x{hud.grazeCombo}
+                  </span>
+                  <div className="w-full h-0.5 bg-white/15 rounded-full overflow-hidden mt-0.5">
+                    <div
+                      className="h-full bg-white"
+                      style={{ width: `${Math.max(0, Math.min(100, hud.grazeComboProgress * 100))}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center gap-1 flex-wrap justify-end">
+                <button
+                  type="button"
+                  onClick={() => gameRef.current?.toggleAutoAim()}
+                  className="pp-hud-panel rounded-md px-2 py-1 text-[9px] md:text-[10px] font-mono font-bold flex items-center gap-1 cursor-pointer hover:border-white/35 whitespace-nowrap"
+                  style={{
+                    color: hud.autoAim ? '#00F0FF' : '#FF77C8',
+                    borderColor: hud.autoAim ? 'rgba(0,240,255,0.55)' : 'rgba(255,0,122,0.55)',
+                  }}
+                  aria-label="Toggle Auto-Aim"
+                  title="Auto-Aim On/Off"
+                >
+                  <Target className="w-3 h-3" />
+                  <span>AUTO-AIM: {hud.autoAim ? 'ON' : 'OFF'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => gameRef.current?.toggleTouchUi()}
@@ -594,20 +1173,23 @@ export default function App() {
             </div>
           </div>
 
-          {/* Bottom Area: Touch Controls Cluster (Mobile / Touch UI) OR Minimal Desktop Legend */}
+          {/* Bottom Area: Dual-Thumb D-Pad + Aim Joystick + Shape/Dash Cluster OR Minimal Desktop Legend */}
           {hud.touchUi && hud.phase === GamePhase.PLAYING ? (
-            <div className="flex items-end justify-between w-full pb-1 px-1">
-              <div className="text-[10px] font-mono text-slate-400/80 bg-black/40 px-2 py-1 rounded">
-                DRAG ARENA TO MOVE · AUTO AIM
+            <div className="flex items-end justify-between w-full pb-1 px-1 gap-2">
+              {/* Bottom-Left 8-Way Neon-Cyan Movement D-Pad */}
+              <div className="flex flex-col items-start gap-1">
+                <TouchDPad
+                  onMove={(dx, dz) => gameRef.current?.setVirtualMove(dx, dz)}
+                />
               </div>
 
-              {/* Bottom-Right Thumb-Friendly Action Cluster */}
+              {/* Bottom-Right Thumb-Friendly Action Cluster + Optional Aim Joystick */}
               <div
                 className="pointer-events-auto flex flex-col items-end gap-2"
                 onPointerDown={(e) => e.stopPropagation()}
               >
                 {/* 3 Direct-Tap Shape Icons */}
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   {[ShapeType.TRIANGLE, ShapeType.SQUARE, ShapeType.CIRCLE].map((type) => {
                     const meta = FORM_META[type];
                     const active = hud.evolution !== EvolutionState.OCTAGON && hud.form === type;
@@ -620,7 +1202,7 @@ export default function App() {
                           e.stopPropagation();
                           gameRef.current?.selectForm(type);
                         }}
-                        className="w-11 h-11 rounded-full flex items-center justify-center border-2 transition-transform active:scale-90 touch-none"
+                        className="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center border-2 transition-transform active:scale-90 touch-none"
                         style={{
                           backgroundColor: active ? `${meta.colorCss}38` : 'rgba(8,10,20,0.82)',
                           borderColor: active ? meta.colorCss : 'rgba(255,255,255,0.22)',
@@ -628,64 +1210,92 @@ export default function App() {
                         }}
                         aria-label={`Morph to ${meta.name}`}
                       >
-                        <ShapeIcon type={type} size={22} />
+                        <ShapeIcon type={type} size={20} />
                       </button>
                     );
                   })}
                 </div>
 
-                {/* Primary DASH + SHIFT SHAPE Buttons */}
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      gameRef.current?.triggerDash();
-                    }}
-                    className="w-16 h-16 rounded-full flex flex-col items-center justify-center border-2 font-mono text-[10px] font-bold tracking-wider transition-transform active:scale-90 touch-none"
-                    style={{
-                      backgroundColor: dashHighlighted
-                        ? isOverdrive
-                          ? 'rgba(255,224,102,0.3)'
-                          : 'rgba(255,0,122,0.32)'
-                        : 'rgba(8,10,20,0.78)',
-                      borderColor: dashHighlighted
-                        ? isOverdrive
-                          ? '#FFE066'
-                          : '#FF007A'
-                        : 'rgba(255,255,255,0.22)',
-                      color: dashHighlighted ? '#FFFFFF' : '#94a3b8',
-                      boxShadow: dashHighlighted
-                        ? `0 0 20px ${isOverdrive ? 'rgba(255,224,102,0.55)' : 'rgba(255,0,122,0.55)'}`
-                        : 'none',
-                    }}
-                  >
-                    <Zap className="w-5 h-5 mb-0.5" />
-                    DASH
-                  </button>
+                {/* Primary DASH + SHIFT SHAPE (+ Aim Stick when AUTO-AIM is OFF) */}
+                <div className="flex items-end gap-2">
+                  <div className="flex flex-col items-center gap-1.5">
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        gameRef.current?.triggerDash();
+                      }}
+                      className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex flex-col items-center justify-center border-2 font-mono text-[9px] font-bold tracking-wider transition-transform active:scale-90 touch-none"
+                      style={{
+                        backgroundColor: dashHighlighted
+                          ? isOverdrive
+                            ? 'rgba(255,224,102,0.3)'
+                            : 'rgba(255,0,122,0.32)'
+                          : 'rgba(8,10,20,0.78)',
+                        borderColor: dashHighlighted
+                          ? isOverdrive
+                            ? '#FFE066'
+                            : '#FF007A'
+                          : 'rgba(255,255,255,0.22)',
+                        color: dashHighlighted ? '#FFFFFF' : '#94a3b8',
+                        boxShadow: dashHighlighted
+                          ? `0 0 20px ${isOverdrive ? 'rgba(255,224,102,0.55)' : 'rgba(255,0,122,0.55)'}`
+                          : 'none',
+                      }}
+                    >
+                      <Zap className="w-4 h-4 mb-0.5" />
+                      DASH
+                    </button>
+                    {!hud.autoAim && (
+                      <button
+                        type="button"
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          gameRef.current?.shiftShape();
+                        }}
+                        className="w-14 h-12 rounded-full flex flex-col items-center justify-center border-2 font-mono text-[8px] font-bold tracking-wider transition-transform active:scale-90 touch-none"
+                        style={{
+                          backgroundColor: `${currentMeta.colorCss}28`,
+                          borderColor: currentMeta.colorCss,
+                          color: '#FFFFFF',
+                          boxShadow: `0 0 14px ${currentMeta.colorCss}45`,
+                        }}
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 mb-0.5" />
+                        SHIFT
+                      </button>
+                    )}
+                  </div>
 
-                  <button
-                    type="button"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      gameRef.current?.shiftShape();
-                    }}
-                    className="w-20 h-20 rounded-full flex flex-col items-center justify-center border-2 font-mono text-[10px] font-bold tracking-wider transition-transform active:scale-90 touch-none"
-                    style={{
-                      backgroundColor: `${currentMeta.colorCss}28`,
-                      borderColor: currentMeta.colorCss,
-                      color: '#FFFFFF',
-                      boxShadow: `0 0 22px ${currentMeta.colorCss}55`,
-                    }}
-                  >
-                    <ShapeIcon type={hud.form} size={28} />
-                    <span className="mt-0.5 flex items-center gap-0.5 text-[9px]">
-                      <RefreshCw className="w-2.5 h-2.5" />
-                      SHIFT
-                    </span>
-                  </button>
+                  {!hud.autoAim ? (
+                    <TouchAimStick
+                      onAim={(active, dx, dz) => gameRef.current?.setVirtualAim(active, dx, dz)}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        gameRef.current?.shiftShape();
+                      }}
+                      className="w-20 h-20 rounded-full flex flex-col items-center justify-center border-2 font-mono text-[10px] font-bold tracking-wider transition-transform active:scale-90 touch-none"
+                      style={{
+                        backgroundColor: `${currentMeta.colorCss}28`,
+                        borderColor: currentMeta.colorCss,
+                        color: '#FFFFFF',
+                        boxShadow: `0 0 22px ${currentMeta.colorCss}55`,
+                      }}
+                    >
+                      <ShapeIcon type={hud.form} size={28} />
+                      <span className="mt-0.5 flex items-center gap-0.5 text-[9px]">
+                        <RefreshCw className="w-2.5 h-2.5" />
+                        SHIFT
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -891,6 +1501,153 @@ export default function App() {
         </div>
       )}
 
+      {/* Compact Active Upgrade Build Strip during Gameplay */}
+      {hud.phase === GamePhase.PLAYING && !hud.upgradeOpen && (
+        (() => {
+          const owned = UPGRADE_CATALOG.filter((u) => (hud.upgradeStacks[u.id] || 0) > 0);
+          if (owned.length === 0) return null;
+          return (
+            <div className="pointer-events-none fixed bottom-2 left-1/2 -translate-x-1/2 z-[18] hidden sm:flex items-center gap-1.5 flex-wrap justify-center max-w-[70vw]">
+              {owned.map((u) => (
+                <div
+                  key={u.id}
+                  className="px-2 py-0.5 rounded bg-black/65 border text-[9px] font-mono font-bold tracking-wider tabular-nums"
+                  style={{
+                    borderColor: `${u.accentCss}66`,
+                    color: u.accentCss,
+                  }}
+                >
+                  {u.shortTag} ×{hud.upgradeStacks[u.id]}
+                </div>
+              ))}
+            </div>
+          );
+        })()
+      )}
+
+      {/* BETWEEN-WAVE ROGUELIKE UPGRADE OVERLAY (GRAPHIC-DOMINANT) */}
+      {hud.phase === GamePhase.PLAYING && hud.upgradeOpen && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center p-2.5 sm:p-5 bg-[#06060C]/62 backdrop-blur-[4px]">
+          <div className="w-full max-w-3xl text-center">
+            <div className="text-[9px] sm:text-[11px] font-mono tracking-[0.28em] text-cyan-300 mb-0.5">
+              WAVE {hud.wave} COMPLETE · TIME DILATION
+            </div>
+            <h2
+              className="text-xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-white mb-3 sm:mb-5"
+              style={{
+                fontFamily: 'var(--font-display)',
+                textShadow: '0 0 24px rgba(0,240,255,0.45)',
+              }}
+            >
+              PROTOCOL UPGRADE
+            </h2>
+
+            {hud.upgradeWaitingForPeer ? (
+              <div className="pp-overlay-card rounded-xl px-6 py-8 max-w-md mx-auto">
+                <div className="text-sm font-mono font-bold tracking-widest text-cyan-300 animate-pulse">
+                  SYNCING WITH TEAMMATE...
+                </div>
+                <p className="text-xs font-mono text-slate-400 mt-2">
+                  Waiting for co-op partner to lock in their upgrade.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-4">
+                {hud.upgradeChoices.map((card, idx) => {
+                  const stacks = hud.upgradeStacks[card.id] || 0;
+                  return (
+                    <button
+                      key={card.id}
+                      type="button"
+                      onClick={() => gameRef.current?.selectUpgrade(idx)}
+                      className="group relative flex flex-row sm:flex-col items-center sm:items-stretch text-left sm:text-center rounded-xl p-3 sm:p-4 bg-[#0b0e1d]/90 backdrop-blur-md border transition-all duration-150 cursor-pointer hover:-translate-y-1 active:scale-[0.98] gap-3 sm:gap-0"
+                      style={{
+                        borderColor: `${card.accentCss}77`,
+                        boxShadow: `0 10px 30px rgba(0,0,0,0.58), inset 0 0 28px ${card.accentCss}14`,
+                      }}
+                    >
+                      {/* Compact Top-Right Key Badge */}
+                      <div className="absolute top-2 right-2 flex items-center gap-1">
+                        {stacks > 0 && (
+                          <span className="text-[8px] sm:text-[9px] font-mono font-bold text-amber-300 bg-black/55 px-1.5 py-0.5 rounded tabular-nums">
+                            L{stacks}→{stacks + 1}
+                          </span>
+                        )}
+                        <span
+                          className="text-[9px] sm:text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-black/60 border"
+                          style={{
+                            borderColor: `${card.accentCss}66`,
+                            color: card.accentCss,
+                          }}
+                        >
+                          [{idx + 1}]
+                        </span>
+                      </div>
+
+                      {/* Large Dominant SVG Illustration inside Radial Neon Glow Ring */}
+                      <div
+                        className="relative flex items-center justify-center w-20 h-20 sm:w-full sm:h-32 md:h-36 rounded-lg shrink-0 sm:mb-3 border border-white/5"
+                        style={{
+                          background: `radial-gradient(circle at 50% 50%, ${card.accentCss}36 0%, ${card.accentCss}10 48%, rgba(6,6,12,0.2) 78%)`,
+                        }}
+                      >
+                        <div
+                          className="pointer-events-none absolute w-16 h-16 sm:w-24 sm:h-24 rounded-full border opacity-45 group-hover:scale-110 transition-transform duration-200"
+                          style={{ borderColor: card.accentCss }}
+                        />
+                        <div className="group-hover:scale-105 transition-transform duration-200">
+                          <UpgradeGraphic id={card.id} color={card.accentCss} />
+                        </div>
+                      </div>
+
+                      {/* Crisp Title + 2 Punchy Stat Lines */}
+                      <div className="flex-1 flex flex-col justify-between min-w-0">
+                        <div>
+                          <div
+                            className="text-[8px] sm:text-[9px] font-mono font-bold tracking-[0.2em] mb-0.5 opacity-85"
+                            style={{ color: card.accentCss }}
+                          >
+                            {card.category}
+                          </div>
+                          <div
+                            className="text-sm sm:text-base font-extrabold tracking-wide text-white leading-tight mb-1.5"
+                            style={{ fontFamily: 'var(--font-display)' }}
+                          >
+                            {card.name}
+                          </div>
+                          <div className="flex flex-col gap-0.5">
+                            <div
+                              className="text-[11px] sm:text-xs font-mono font-bold tracking-wide"
+                              style={{ color: card.accentCss }}
+                            >
+                              {card.stat1}
+                            </div>
+                            <div className="text-[10px] sm:text-[11px] font-mono font-semibold text-slate-200 tracking-wide">
+                              {card.stat2}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div
+                          className="mt-2.5 sm:mt-3.5 pt-1.5 border-t text-[9px] sm:text-[10px] font-mono font-bold tracking-widest flex items-center justify-between"
+                          style={{
+                            borderColor: `${card.accentCss}30`,
+                            color: card.accentCss,
+                          }}
+                        >
+                          <span>INSTALL MODULE</span>
+                          <span className="group-hover:translate-x-1 transition-transform">→</span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* PAUSE OVERLAY */}
       {hud.phase === GamePhase.PAUSED && (
         <div className="fixed inset-0 z-30 flex items-center justify-center p-4">
@@ -939,7 +1696,7 @@ export default function App() {
                 onClick={() => gameRef.current?.startGame()}
                 className="w-full py-2.5 rounded-lg text-xs font-mono tracking-widest border border-white/20 text-slate-200 hover:bg-white/10 cursor-pointer"
               >
-                RESTART PROTOCOL
+                RESTART PROTOCOL [R]
               </button>
               {isCoop && (
                 <button
@@ -989,9 +1746,10 @@ export default function App() {
                 </div>
               </div>
               <div className="rounded-lg bg-black/40 border border-white/10 p-2.5">
-                <div className="text-[9px] font-mono text-slate-400">BULLETS ABSORBED</div>
+                <div className="text-[9px] font-mono text-slate-400">ABSORBED / GRAZES</div>
                 <div className="text-base font-bold font-mono tabular-nums text-pink-400 mt-0.5">
-                  {hud.bulletsAbsorbed}
+                  {hud.bulletsAbsorbed} <span className="text-slate-400 text-xs">/</span>{' '}
+                  <span className="text-white">{hud.grazeCount}</span>
                 </div>
               </div>
               <div className="col-span-2 rounded-lg bg-black/40 border border-white/10 p-2.5 flex items-center justify-between">
@@ -1085,7 +1843,7 @@ export default function App() {
                 boxShadow: '0 0 24px rgba(0,240,255,0.4)',
               }}
             >
-              REBOOT [RETRY]
+              PLAY AGAIN [R]
             </button>
           </div>
         </div>

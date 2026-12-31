@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import {
-  ARENA_HALF_H,
-  ARENA_HALF_W,
   COLORS,
   COLOR_HEX,
   EvolutionState,
   ShapeType,
+  UpgradeId,
+  UpgradeState,
+  createInitialUpgrades,
 } from './types';
 import {
   buildCircleShip,
@@ -15,6 +16,7 @@ import {
   buildSquareShip,
   buildTriangleShip,
   createFloatingLabelSprite,
+  createRadialHaloMesh,
   disposeObjectTree,
 } from './geometry';
 import { ProjectilePool } from './entities';
@@ -35,17 +37,21 @@ export class Player {
   public aimZ = -2;
 
   public hp = 5;
-  public readonly maxHp = 5;
+  public maxHp = 5;
+  public absorbShield = 0; // 0..100 (blocks next hit when reaching 100)
   public form: ShapeType = ShapeType.TRIANGLE;
   public evolution: EvolutionState = EvolutionState.BASE;
   public synthesis = 0; // 0..100
   public overdriveTimer = 0;
-  public readonly overdriveMax = 8;
+  public overdriveMax = 8;
 
   public invulnTimer = 0;
   public fireBoostTimer = 0;
   public dashCooldown = 0;
-  public readonly dashCooldownMax = 2.1;
+  public dashCooldownMax = 2.1;
+  public upgrades: UpgradeState = createInitialUpgrades();
+  public onDashEmp?: (x: number, z: number, stacks: number) => void;
+  public onShockwave?: (x: number, z: number, maxRadius: number, stacks: number) => void;
   private dashActiveTimer = 0;
   private dashDirX = 0;
   private dashDirZ = -1;
@@ -65,6 +71,23 @@ export class Player {
   public readonly reviveMax = 8.0;
   private labelSprite: THREE.Sprite | null = null;
   private downedRing: THREE.Mesh;
+  private readonly underGlowHalo: THREE.Mesh;
+  private readonly underGlowMat: THREE.MeshBasicMaterial;
+  // Engine thruster propulsion & gravity-well resistance state
+  public thrustPower = 12.0;
+  public inGravityWell = false;
+  public gravityWellDepth = 0; // 0..1 max depth inside any active ring this frame
+  public gravDirX = 0;
+  public gravDirZ = 0;
+  public fightingGravity = false;
+  public wasInGravityWell = false;
+  public gravityEscapeCooldown = 0;
+  private readonly afterburnerGroup = new THREE.Group();
+  private readonly afterburnerPlumes: THREE.Mesh[] = [];
+  private readonly afterburnerMat: THREE.MeshBasicMaterial;
+  private readonly gravStabilizerRing: THREE.Mesh;
+  private readonly gravStabilizerMat: THREE.MeshBasicMaterial;
+  private gravTrailTimer = 0;
 
   // Form meshes
   private readonly triangleBuilt: ReturnType<typeof buildTriangleShip>;
@@ -90,9 +113,15 @@ export class Player {
       this.octagonBuilt.group,
     );
 
-    this.shipLight = new THREE.PointLight(COLORS.CYAN, 6.5, 16, 1.4);
+    this.shipLight = new THREE.PointLight(COLORS.CYAN, 7.2, 18, 1.35);
     this.shipLight.position.set(0, 1.9, 0);
     this.root.add(this.shipLight);
+
+    // Zero-cost soft radial under-glow halo beneath ship for crisp deep-space visibility
+    this.underGlowHalo = createRadialHaloMesh(COLORS.CYAN, 2.85, 0.44);
+    this.underGlowHalo.position.y = -0.58;
+    this.underGlowMat = this.underGlowHalo.material as THREE.MeshBasicMaterial;
+    this.root.add(this.underGlowHalo);
 
     this.diegetic = buildPlayerDiegeticRing();
     this.scene.add(this.diegetic.group);
@@ -110,6 +139,48 @@ export class Player {
     this.downedRing.position.y = 0.25;
     this.downedRing.visible = false;
     this.root.add(this.downedRing);
+
+    // Universal 3D afterburner exhaust cones (scale dramatically with ION AFTERBURNERS across all forms)
+    const abGeo = new THREE.ConeGeometry(0.19, 1.35, 10, 1, true);
+    abGeo.rotateX(Math.PI / 2);
+    abGeo.translate(0, 0, 0.67);
+    this.afterburnerMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const abOffsets: Array<[number, number, number]> = [
+      [-0.44, 0.02, 1.05],
+      [0.44, 0.02, 1.05],
+      [0.0, 0.04, 1.12],
+    ];
+    abOffsets.forEach(([ox, oy, oz]) => {
+      const cone = new THREE.Mesh(abGeo, this.afterburnerMat);
+      cone.position.set(ox, oy, oz);
+      this.afterburnerGroup.add(cone);
+      this.afterburnerPlumes.push(cone);
+    });
+    this.afterburnerGroup.visible = false;
+    this.root.add(this.afterburnerGroup);
+
+    // Blue-cyan inertial stabilizer halo shown when fighting star/black hole gravity pull
+    const gsGeo = new THREE.RingGeometry(1.18, 1.44, 32);
+    gsGeo.rotateX(-Math.PI / 2);
+    this.gravStabilizerMat = new THREE.MeshBasicMaterial({
+      color: 0x22d3ee,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.gravStabilizerRing = new THREE.Mesh(gsGeo, this.gravStabilizerMat);
+    this.gravStabilizerRing.position.y = -0.36;
+    this.gravStabilizerRing.visible = false;
+    this.root.add(this.gravStabilizerRing);
 
     this.scene.add(this.root);
 
@@ -150,6 +221,70 @@ export class Player {
     );
   }
 
+  public getShieldDotThreshold(): number {
+    // Base ~130 deg arc (dot > 0.42); each Prismatic Aegis stack widens the arc dramatically
+    const stacks = this.upgrades.prismatic_aegis;
+    return Math.max(-0.25, 0.42 - stacks * 0.22);
+  }
+
+  public getBeamHalfWidth(): number {
+    return 1.45 * (1 + this.upgrades.overdrive_extender * 0.28);
+  }
+
+  public getThrustMultiplier(): number {
+    return 1 + (this.upgrades.ion_afterburners || 0) * 0.3;
+  }
+
+  public getMoveSpeedBonus(): number {
+    return 1 + (this.upgrades.ion_afterburners || 0) * 0.12;
+  }
+
+  public getGravityResistance(): number {
+    return 1 + (this.upgrades.grav_vector_thrusters || 0) * 0.5;
+  }
+
+  public getDashImpulseSpeed(): number {
+    return 36 * (1 + (this.upgrades.grav_vector_thrusters || 0) * 0.2);
+  }
+
+  public applyGravityPull(accelX: number, accelZ: number, dt: number): void {
+    // Dashing with Flux Phase-Dash strongly breaks through gravity pull
+    const dashMitigation = this.dashActiveTimer > 0 ? 0.22 : 1.0;
+    const totalResist =
+      this.getGravityResistance() * (1 + (this.upgrades.ion_afterburners || 0) * 0.2);
+    const scale = dashMitigation / totalResist;
+    const pullVx = accelX * scale;
+    const pullVz = accelZ * scale;
+    this.x += pullVx * dt;
+    this.z += pullVz * dt;
+    this.vx += pullVx * dt * 2.1;
+    this.vz += pullVz * dt * 2.1;
+  }
+
+  public applyUpgrade(id: UpgradeId): void {
+    this.upgrades[id] = (this.upgrades[id] || 0) + 1;
+    if (id === 'hull_reinforcement') {
+      this.maxHp += 1;
+      this.hp = Math.min(this.maxHp, this.hp + 1);
+    } else if (id === 'overdrive_extender') {
+      this.overdriveMax = 8 + this.upgrades.overdrive_extender * 2.5;
+      if (this.evolution === EvolutionState.OCTAGON) {
+        this.overdriveTimer += 2.5;
+      }
+      this.octagonBuilt.beam.scale.x = 1 + this.upgrades.overdrive_extender * 0.28;
+    } else if (id === 'prismatic_aegis') {
+      const wScale = 1 + this.upgrades.prismatic_aegis * 0.3;
+      this.squareBuilt.shield.scale.set(wScale, 1, 1 + this.upgrades.prismatic_aegis * 0.14);
+      this.pentagonBuilt.shield.scale.set(wScale, 1, 1 + this.upgrades.prismatic_aegis * 0.14);
+    } else if (id === 'phase_resonance') {
+      this.dashCooldownMax = Math.max(0.85, 2.1 * Math.pow(0.88, this.upgrades.phase_resonance));
+      this.dashCooldown = Math.min(this.dashCooldown, this.dashCooldownMax);
+    } else if (id === 'ion_afterburners') {
+      this.thrustPower = 12.0 * this.getThrustMultiplier();
+    }
+    this.morphPulse = 1.15;
+  }
+
   public isInvulnerable(): boolean {
     return this.invulnTimer > 0 || this.dashActiveTimer > 0 || this.evolution === EvolutionState.OCTAGON;
   }
@@ -179,7 +314,23 @@ export class Player {
     this.z = 6;
     this.vx = 0;
     this.vz = 0;
+    this.maxHp = 5;
     this.hp = this.maxHp;
+    this.absorbShield = 0;
+    this.overdriveMax = 8;
+    this.dashCooldownMax = 2.1;
+    this.thrustPower = 12.0;
+    this.inGravityWell = false;
+    this.gravityWellDepth = 0;
+    this.fightingGravity = false;
+    this.wasInGravityWell = false;
+    this.gravityEscapeCooldown = 0;
+    this.afterburnerGroup.visible = false;
+    this.gravStabilizerRing.visible = false;
+    this.upgrades = createInitialUpgrades();
+    this.squareBuilt.shield.scale.set(1, 1, 1);
+    this.pentagonBuilt.shield.scale.set(1, 1, 1);
+    this.octagonBuilt.beam.scale.set(1, 1, 1);
     this.form = ShapeType.TRIANGLE;
     this.evolution = EvolutionState.BASE;
     this.synthesis = 0;
@@ -315,11 +466,16 @@ export class Player {
       this.dashDirX = -Math.sin(this.aimAngle);
       this.dashDirZ = -Math.cos(this.aimAngle);
     }
+    const originX = this.x;
+    const originZ = this.z;
     this.dashActiveTimer = 0.2;
     this.dashCooldown = this.dashCooldownMax;
     this.dashGhostTimer = 0;
     audio.playDash();
     particles.spawnRing(this.x, 0.55, this.z, COLORS.MAGENTA, 0.6, 3.6, 0.3);
+    if (this.upgrades.phase_resonance > 0 && this.onDashEmp) {
+      this.onDashEmp(originX, originZ, this.upgrades.phase_resonance);
+    }
   }
 
   public resetDashCooldown(): void {
@@ -361,6 +517,8 @@ export class Player {
     this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     this.shootCooldown = Math.max(0, this.shootCooldown - dt);
     this.morphPulse = Math.max(0, this.morphPulse - dt * 4.5);
+    this.gravityEscapeCooldown = Math.max(0, this.gravityEscapeCooldown - dt);
+    this.thrustPower = 12.0 * this.getThrustMultiplier();
 
     // Handle Overdrive countdown
     if (this.evolution === EvolutionState.OCTAGON) {
@@ -384,27 +542,30 @@ export class Player {
       this.aimAngle = Math.atan2(-dx, -dz);
     }
 
-    // Movement speed scaling per form
-    const baseSpeed = 12.2;
+    // Movement speed scaling per form + ION AFTERBURNERS boost
+    const baseSpeed = 12.2 * this.getMoveSpeedBonus();
     let speedMult = 1.0;
     if (this.evolution === EvolutionState.OCTAGON) speedMult = 1.32;
     else if (this.evolution === EvolutionState.PENTAGON) speedMult = 1.18;
     else if (this.form === ShapeType.TRIANGLE) speedMult = 1.25;
     else if (this.form === ShapeType.SQUARE) speedMult = 0.75;
 
+    const mLen = Math.hypot(moveX, moveZ);
+    const nx = mLen > 0.001 ? moveX / Math.max(1, mLen) : 0;
+    const nz = mLen > 0.001 ? moveZ / Math.max(1, mLen) : 0;
+
     if (this.dashActiveTimer > 0) {
       this.dashActiveTimer -= dt;
-      this.x += this.dashDirX * 36 * dt;
-      this.z += this.dashDirZ * 36 * dt;
+      const dashSpd = this.getDashImpulseSpeed();
+      this.x += this.dashDirX * dashSpd * dt;
+      this.z += this.dashDirZ * dashSpd * dt;
       this.dashGhostTimer -= dt;
       if (this.dashGhostTimer <= 0) {
         this.dashGhostTimer = 0.04;
         particles.spawnGhost(this.x, 0.72, this.z, this.getAccentColor(), this.aimAngle);
       }
+      this.fightingGravity = this.inGravityWell && (this.dashDirX * this.gravDirX + this.dashDirZ * this.gravDirZ < -0.15);
     } else {
-      const mLen = Math.hypot(moveX, moveZ);
-      const nx = mLen > 0.001 ? moveX / Math.max(1, mLen) : 0;
-      const nz = mLen > 0.001 ? moveZ / Math.max(1, mLen) : 0;
       const targetVx = nx * baseSpeed * speedMult;
       const targetVz = nz * baseSpeed * speedMult;
       const damp = 1 - Math.exp(-16 * dt);
@@ -412,11 +573,11 @@ export class Player {
       this.vz += (targetVz - this.vz) * damp;
       this.x += this.vx * dt;
       this.z += this.vz * dt;
+      this.fightingGravity =
+        this.inGravityWell && mLen > 0.1 && (nx * this.gravDirX + nz * this.gravDirZ < -0.1);
     }
 
-    // Clamp to playable arena
-    this.x = THREE.MathUtils.clamp(this.x, -ARENA_HALF_W + 1.0, ARENA_HALF_W - 1.0);
-    this.z = THREE.MathUtils.clamp(this.z, -ARENA_HALF_H + 1.0, ARENA_HALF_H - 1.0);
+    // Endless deep space — no arena boundary clamping
 
     // Transform & animations
     this.root.position.set(this.x, 0.74 + Math.sin(time * 4) * 0.06, this.z);
@@ -446,25 +607,77 @@ export class Player {
       this.root.visible = true;
     }
 
-    // Update attached dynamic PointLight color
+    // Update attached dynamic PointLight color & radial under-glow halo
     const accent = this.getAccentColor();
     this.shipLight.color.setHex(accent);
-    this.shipLight.intensity = this.evolution === EvolutionState.OCTAGON ? 11 : 6.8;
+    this.shipLight.intensity = this.evolution === EvolutionState.OCTAGON ? 11.5 : 7.4;
+    this.underGlowMat.color.setHex(accent);
+    const haloR = this.evolution === EvolutionState.OCTAGON ? 3.8 : 2.85;
+    this.underGlowHalo.scale.set(haloR, 1, haloR);
+    this.underGlowMat.opacity = this.evolution === EvolutionState.OCTAGON ? 0.56 : 0.44;
 
     // Form-specific AAA articulated kinematics & shader uniforms
     this.barrelRecoil = Math.max(0, this.barrelRecoil - dt * 5.2);
-    const tPulse = 0.78 + Math.sin(time * 36) * 0.24 + (Math.hypot(this.vx, this.vz) > 4 ? 0.22 : 0);
-    this.triangleBuilt.thrusters.forEach((thr) => thr.scale.set(1, 1, tPulse));
+    const ionStacks = this.upgrades.ion_afterburners || 0;
+    const gravStacks = this.upgrades.grav_vector_thrusters || 0;
+    const isMoving = this.vx * this.vx + this.vz * this.vz > 16 || this.dashActiveTimer > 0;
+    const plumeBoost = 1 + ionStacks * 0.48 + (this.fightingGravity ? 0.35 : 0);
+    const tPulse =
+      (0.78 + Math.sin(time * 36) * 0.24 + (isMoving ? 0.25 : 0)) * plumeBoost;
+    this.triangleBuilt.thrusters.forEach((thr) =>
+      thr.scale.set(1 + ionStacks * 0.14, 1 + ionStacks * 0.14, tPulse),
+    );
+
+    // Universal afterburner exhaust cones for ALL ship forms when upgraded or dashing/fighting gravity
+    if (ionStacks > 0 || this.fightingGravity || this.dashActiveTimer > 0) {
+      this.afterburnerGroup.visible = true;
+      const abLen =
+        (0.45 + ionStacks * 0.55 + (isMoving ? 0.35 : 0) + (this.fightingGravity ? 0.45 : 0)) *
+        (0.88 + Math.sin(time * 42) * 0.18);
+      const abW = 0.72 + ionStacks * 0.18;
+      this.afterburnerMat.opacity = Math.min(0.92, 0.38 + ionStacks * 0.14 + (this.fightingGravity ? 0.2 : 0));
+      this.afterburnerMat.color.setHex(
+        this.fightingGravity && gravStacks > 0 ? 0x67e8f9 : ionStacks >= 2 ? 0xe0f2fe : 0x38bdf8,
+      );
+      this.afterburnerPlumes.forEach((cone, idx) => {
+        const centerMul = idx === 2 ? 1.28 : 0.92;
+        cone.scale.set(abW, abW, abLen * centerMul);
+      });
+    } else {
+      this.afterburnerGroup.visible = false;
+    }
+
+    // Subtle blue-cyan inertial stabilizer halo + trail when resisting gravity pull
+    if (this.inGravityWell && (gravStacks > 0 || this.fightingGravity)) {
+      this.gravStabilizerRing.visible = true;
+      const pulse = 1 + Math.sin(time * 18) * 0.06;
+      this.gravStabilizerRing.scale.set(pulse, 1, pulse);
+      this.gravStabilizerMat.opacity =
+        gravStacks > 0
+          ? Math.min(0.75, 0.32 + this.gravityWellDepth * 0.35 + (this.fightingGravity ? 0.16 : 0))
+          : 0.22;
+      this.gravTrailTimer -= dt;
+      if (this.gravTrailTimer <= 0 && (gravStacks > 0 || this.fightingGravity)) {
+        this.gravTrailTimer = gravStacks > 0 ? 0.032 : 0.065;
+        particles.spawnTrail(
+          this.x + (Math.random() - 0.5) * 0.55,
+          0.54,
+          this.z + (Math.random() - 0.5) * 0.55,
+          gravStacks > 0 ? 0x22d3ee : 0x7dd3fc,
+          gravStacks > 0 ? 0.92 : 0.62,
+          0.32,
+        );
+      }
+    } else {
+      this.gravStabilizerRing.visible = false;
+    }
+
     this.triangleBuilt.barrels.forEach((b) => {
-      b.position.z = -0.25 + this.barrelRecoil * 0.22;
+      b.position.z = -0.35 + this.barrelRecoil * 0.22;
     });
 
-    this.squareBuilt.gyros.forEach((g, i) => {
-      g.rotation.z += dt * (i % 2 === 0 ? 2.6 : -2.6);
-      g.rotation.x += dt * 1.4;
-    });
     this.squareBuilt.barrels.forEach((b) => {
-      b.position.z = -0.92 + this.barrelRecoil * 0.24;
+      b.position.z = -0.96 + this.barrelRecoil * 0.24;
     });
     this.squareBuilt.shieldMat.uniforms.uTime.value = time;
 
@@ -490,20 +703,26 @@ export class Player {
     this.octagonBuilt.halo.rotation.z += dt * 3.2;
     this.octagonBuilt.haloOuter.rotation.y -= dt * 2.4;
     this.octagonBuilt.haloOuter.rotation.z += dt * 1.5;
-    this.octagonBuilt.wings.scale.set(1 + Math.sin(time * 6) * 0.06, 1, 1);
+    this.octagonBuilt.wings.rotation.y -= dt * 1.4;
+    this.octagonBuilt.wings.scale.setScalar(1 + Math.sin(time * 6) * 0.05);
+    const playerBeamChild = this.octagonBuilt.beam.children[0] as THREE.Mesh | undefined;
+    if (playerBeamChild && playerBeamChild.material instanceof THREE.ShaderMaterial && playerBeamChild.material.uniforms.uTime) {
+      playerBeamChild.material.uniforms.uTime.value = time;
+    }
 
-    // Fast ship glowing trail particles
+    // Fast ship glowing trail particles (brighter/denser with ION AFTERBURNERS)
     const speedMag = Math.hypot(this.vx, this.vz);
     this.trailTimer -= dt;
-    if ((speedMag > 6.5 || this.evolution === EvolutionState.OCTAGON) && this.trailTimer <= 0) {
-      this.trailTimer = this.evolution === EvolutionState.OCTAGON ? 0.03 : 0.055;
+    if ((speedMag > 6.5 || this.evolution === EvolutionState.OCTAGON || ionStacks > 0) && this.trailTimer <= 0) {
+      this.trailTimer =
+        this.evolution === EvolutionState.OCTAGON ? 0.03 : ionStacks > 0 ? 0.036 : 0.055;
       particles.spawnTrail(
         this.x + (Math.random() - 0.5) * 0.35,
         0.58,
         this.z + (Math.random() - 0.5) * 0.35,
-        accent,
-        this.evolution === EvolutionState.OCTAGON ? 1.15 : 0.72,
-        0.24,
+        ionStacks > 0 && this.evolution !== EvolutionState.OCTAGON ? 0x38bdf8 : accent,
+        this.evolution === EvolutionState.OCTAGON ? 1.15 : 0.72 + ionStacks * 0.16,
+        0.24 + ionStacks * 0.05,
       );
     }
 
@@ -538,14 +757,18 @@ export class Player {
           this.shootCooldown = 0.14 / boostMult;
           const perpX = -dirZ;
           const perpZ = dirX;
-          for (const side of [-0.55, 0, 0.55]) {
+          const count = 3 + this.upgrades.twin_rail_needles;
+          const spacing = 0.48;
+          const halfSpan = ((count - 1) * spacing) / 2;
+          for (let i = 0; i < count; i++) {
+            const side = -halfSpan + i * spacing;
             projectiles.spawnPlayerShot({
               x: this.x + dirX * 1.1 + perpX * side,
               z: this.z + dirZ * 1.1 + perpZ * side,
               vx: dirX * 33,
               vz: dirZ * 33,
               colorType: ShapeType.TRIANGLE,
-              damage: side === 0 ? 22 : 16,
+              damage: Math.abs(side) < 0.05 ? 22 : 16,
               radius: 0.42,
               life: 1.5,
               pierce: true,
@@ -553,20 +776,28 @@ export class Player {
           }
           audio.playShoot(ShapeType.TRIANGLE, true);
         } else if (this.form === ShapeType.TRIANGLE) {
-          // Rapid-fire piercing cyan laser needles
+          // Rapid-fire piercing cyan laser needles (+1 parallel per Twin Rail-Needles stack)
           this.shootCooldown = 0.115 / boostMult;
           this.barrelRecoil = 0.85;
-          projectiles.spawnPlayerShot({
-            x: this.x + dirX * 1.15,
-            z: this.z + dirZ * 1.15,
-            vx: dirX * 38,
-            vz: dirZ * 38,
-            colorType: ShapeType.TRIANGLE,
-            damage: 20,
-            radius: 0.38,
-            life: 1.4,
-            pierce: true,
-          });
+          const count = 1 + this.upgrades.twin_rail_needles;
+          const perpX = -dirZ;
+          const perpZ = dirX;
+          const spacing = 0.46;
+          const halfSpan = ((count - 1) * spacing) / 2;
+          for (let i = 0; i < count; i++) {
+            const side = count === 1 ? 0 : -halfSpan + i * spacing;
+            projectiles.spawnPlayerShot({
+              x: this.x + dirX * 1.15 + perpX * side,
+              z: this.z + dirZ * 1.15 + perpZ * side,
+              vx: dirX * 38,
+              vz: dirZ * 38,
+              colorType: ShapeType.TRIANGLE,
+              damage: 20,
+              radius: 0.38,
+              life: 1.4,
+              pierce: true,
+            });
+          }
           audio.playShoot(ShapeType.TRIANGLE);
         } else if (this.form === ShapeType.SQUARE) {
           // Short-range heavy amber flak burst
@@ -590,9 +821,14 @@ export class Player {
           }
           audio.playShoot(ShapeType.SQUARE);
         } else {
-          // Circle: expanding 3D torus shockwave ring
+          // Circle: expanding 3D torus shockwave ring (+30% radius per Phase Resonance stack)
           this.shootCooldown = 0.5 / boostMult;
-          projectiles.spawnCircleShockwave(this.x, this.z, 26, 5.8);
+          const novaStacks = this.upgrades.phase_resonance;
+          const maxR = 5.8 * (1 + novaStacks * 0.3);
+          projectiles.spawnCircleShockwave(this.x, this.z, 26, maxR);
+          if (novaStacks > 0 && this.onShockwave) {
+            this.onShockwave(this.x, this.z, maxR, novaStacks);
+          }
           audio.playShoot(ShapeType.CIRCLE);
         }
       }
@@ -636,7 +872,7 @@ export class RemotePlayer {
   public form: ShapeType = ShapeType.TRIANGLE;
   public evolution: EvolutionState = EvolutionState.BASE;
   public hp = 5;
-  public readonly maxHp = 5;
+  public maxHp = 5;
   public downed = false;
   public reviveTimer = 0;
   public readonly reviveMax = 8.0;
@@ -686,6 +922,10 @@ export class RemotePlayer {
     const beacon = new THREE.Mesh(beaconGeo, beaconMat);
     beacon.position.y = -0.58;
     this.root.add(beacon);
+
+    const p2Halo = createRadialHaloMesh(0x7beeff, 2.75, 0.4);
+    p2Halo.position.y = -0.6;
+    this.root.add(p2Halo);
 
     const dRingGeo = new THREE.TorusGeometry(1.5, 0.1, 8, 28);
     dRingGeo.rotateX(Math.PI / 2);
@@ -746,9 +986,6 @@ export class RemotePlayer {
       this.circleBuilt.group.visible = false;
       this.triangleBuilt.group.visible = Math.floor(time * 8) % 2 === 0;
     } else {
-      this.squareBuilt.gyros.forEach((g, i) => {
-        g.rotation.z += dt * (i % 2 === 0 ? 2.4 : -2.4);
-      });
       this.squareBuilt.shieldMat.uniforms.uTime.value = time;
       this.circleBuilt.ringA.rotation.z += dt * 3.0;
       this.circleBuilt.ringB.rotation.x += dt * 2.3;
@@ -759,6 +996,12 @@ export class RemotePlayer {
       this.octagonBuilt.starA.rotation.y += dt * 4.2;
       this.octagonBuilt.starB.rotation.y -= dt * 3.6;
       this.octagonBuilt.haloOuter.rotation.y -= dt * 2.2;
+      this.octagonBuilt.wings.rotation.y -= dt * 1.4;
+      this.octagonBuilt.wings.scale.setScalar(1 + Math.sin(time * 6) * 0.05);
+      const remoteBeamChild = this.octagonBuilt.beam.children[0] as THREE.Mesh | undefined;
+      if (remoteBeamChild && remoteBeamChild.material instanceof THREE.ShaderMaterial && remoteBeamChild.material.uniforms.uTime) {
+        remoteBeamChild.material.uniforms.uTime.value = time;
+      }
 
       // Distinct white/cyan wing-trail
       this.trailTimer -= dt;

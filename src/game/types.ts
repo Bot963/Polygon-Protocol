@@ -26,16 +26,23 @@ export enum EnemyKind {
 }
 
 export enum HazardKind {
-  LASER_GATE = 'laser_gate',
-  GRAVITY_WELL = 'gravity_well',
-  GLITCH_TILE = 'glitch_tile',
+  ASTEROID = 'asteroid',
+  METEOR = 'meteor',
+  BLACK_HOLE = 'black_hole',
+  SMALL_STAR = 'small_star',
+  BIG_STAR = 'big_star',
 }
 
-export const ARENA_HALF_W = 24;
-export const ARENA_HALF_H = 16;
+export enum BossKind {
+  RING_DREADNOUGHT = 'ring_dreadnought',
+  ASPHODEL_LEVIATHAN = 'asphodel_leviathan',
+}
+
+export const ARENA_HALF_W = 42;
+export const ARENA_HALF_H = 28;
 
 export const COLORS = {
-  BG: 0x06060c,
+  BG: 0x030308,
   GRID_DARK: 0x11152a,
   GRID_GLOW: 0x22305c,
   CYAN: 0x00f0ff,
@@ -100,6 +107,9 @@ export const SHAPE_NAMES = {
 
 export interface BossHudInfo {
   active: boolean;
+  kind: BossKind;
+  bossId?: number;
+  accentCss?: string;
   name: string;
   outerHp: number;
   outerMax: number;
@@ -109,6 +119,8 @@ export interface BossHudInfo {
   innerMax: number;
   coreHp: number;
   coreMax: number;
+  modulesHp: number[];
+  modulesMax: number;
 }
 
 export enum NetRole {
@@ -119,14 +131,166 @@ export enum NetRole {
 
 export type NetStatus = 'idle' | 'hosting' | 'waiting' | 'connecting' | 'connected' | 'error';
 
+export type UpgradeId =
+  | 'chromatic_siphon'
+  | 'overcharge_capacitor'
+  | 'twin_rail_needles'
+  | 'prismatic_aegis'
+  | 'phase_resonance'
+  | 'overdrive_extender'
+  | 'graze_converter'
+  | 'hull_reinforcement'
+  | 'ion_afterburners'
+  | 'grav_vector_thrusters';
+
+export interface UpgradeDef {
+  id: UpgradeId;
+  name: string;
+  shortTag: string;
+  stat1: string;
+  stat2: string;
+  accentCss: string;
+  accentHex: number;
+  category: 'CORE' | 'STRIKER' | 'BASTION' | 'FLUX' | 'OVERDRIVE' | 'ENGINE';
+}
+
+export const UPGRADE_CATALOG: readonly UpgradeDef[] = [
+  {
+    id: 'chromatic_siphon',
+    name: 'CHROMATIC SIPHON',
+    shortTag: 'SIPHON',
+    stat1: '+35% SYNTH CHARGE',
+    stat2: '+15% SHIELD ON ABSORB',
+    accentCss: '#00F0FF',
+    accentHex: COLORS.CYAN,
+    category: 'CORE',
+  },
+  {
+    id: 'overcharge_capacitor',
+    name: 'OVERCHARGE CAPACITOR',
+    shortTag: 'NOVA CAP',
+    stat1: '10 COLOR ABSORBS',
+    stat2: 'FREE NOVA BLAST',
+    accentCss: '#FF007A',
+    accentHex: COLORS.MAGENTA,
+    category: 'CORE',
+  },
+  {
+    id: 'twin_rail_needles',
+    name: 'TWIN RAIL-NEEDLES',
+    shortTag: 'RAIL+',
+    stat1: '+1 PIERCING NEEDLE',
+    stat2: 'TRIANGLE PRIMARY',
+    accentCss: '#00F0FF',
+    accentHex: COLORS.CYAN,
+    category: 'STRIKER',
+  },
+  {
+    id: 'prismatic_aegis',
+    name: 'PRISMATIC AEGIS',
+    shortTag: 'AEGIS',
+    stat1: '+30% SHIELD WIDTH',
+    stat2: 'REFLECTS DROP SHARDS',
+    accentCss: '#FFB800',
+    accentHex: COLORS.AMBER,
+    category: 'BASTION',
+  },
+  {
+    id: 'phase_resonance',
+    name: 'PHASE RESONANCE',
+    shortTag: 'PHASE',
+    stat1: '+30% NOVA RADIUS',
+    stat2: 'DASH CLEARS BULLETS',
+    accentCss: '#FF007A',
+    accentHex: COLORS.MAGENTA,
+    category: 'FLUX',
+  },
+  {
+    id: 'overdrive_extender',
+    name: 'OVERDRIVE EXTENDER',
+    shortTag: 'DRIVE+',
+    stat1: '+2.5s OVERDRIVE',
+    stat2: 'WIDER PRISM BEAM',
+    accentCss: '#FFE066',
+    accentHex: COLORS.GOLD,
+    category: 'OVERDRIVE',
+  },
+  {
+    id: 'graze_converter',
+    name: 'GRAZE CONVERTER',
+    shortTag: 'GRAZE+',
+    stat1: 'NEAR-MISS GRAZE',
+    stat2: '+2% SYNTH & MULTIPLIER',
+    accentCss: '#E2E8F0',
+    accentHex: COLORS.PRISM,
+    category: 'CORE',
+  },
+  {
+    id: 'hull_reinforcement',
+    name: 'HULL REINFORCEMENT',
+    shortTag: 'HULL+',
+    stat1: '+1 MAX INTEGRITY',
+    stat2: 'REPAIRS +1 HULL',
+    accentCss: '#34D399',
+    accentHex: 0x34d399,
+    category: 'CORE',
+  },
+  {
+    id: 'ion_afterburners',
+    name: 'ION AFTERBURNERS',
+    shortTag: 'THRUST+',
+    stat1: '+30% ENGINE THRUST',
+    stat2: 'ESCAPE STAR GRAVITY',
+    accentCss: '#38BDF8',
+    accentHex: 0x38bdf8,
+    category: 'ENGINE',
+  },
+  {
+    id: 'grav_vector_thrusters',
+    name: 'GRAV-VECTOR THRUSTERS',
+    shortTag: 'GRAV-VEC',
+    stat1: '+50% GRAVITY RESISTANCE',
+    stat2: '+20% DASH IMPULSE',
+    accentCss: '#22D3EE',
+    accentHex: 0x22d3ee,
+    category: 'ENGINE',
+  },
+] as const;
+
+export const UPGRADE_MAP: Record<UpgradeId, UpgradeDef> = UPGRADE_CATALOG.reduce(
+  (acc, def) => {
+    acc[def.id] = def;
+    return acc;
+  },
+  {} as Record<UpgradeId, UpgradeDef>,
+);
+
+export type UpgradeState = Record<UpgradeId, number>;
+
+export function createInitialUpgrades(): UpgradeState {
+  return {
+    chromatic_siphon: 0,
+    overcharge_capacitor: 0,
+    twin_rail_needles: 0,
+    prismatic_aegis: 0,
+    phase_resonance: 0,
+    overdrive_extender: 0,
+    graze_converter: 0,
+    hull_reinforcement: 0,
+    ion_afterburners: 0,
+    grav_vector_thrusters: 0,
+  };
+}
+
 export interface HudState {
   phase: GamePhase;
   hp: number;
   maxHp: number;
+  absorbShield: number; // 0..100 (at 100%, blocks 1 incoming hit!)
   form: ShapeType;
   evolution: EvolutionState;
   synthesis: number; // 0..100
-  overdriveTimer: number; // 0..8
+  overdriveTimer: number; // 0..overdriveMax
   overdriveMax: number;
   dashCooldownRatio: number; // 0 ready, 1 cooling
   score: number;
@@ -134,12 +298,14 @@ export interface HudState {
   multiplier: number;
   comboProgress: number; // 0..1
   wave: number;
+  waveProgress: number; // 0..1
   survivalTime: number;
   bulletsAbsorbed: number;
   enemiesDefeated: number;
   highestShapeRank: number; // 0 base, 1 pentagon, 2 octagon
   highestShapeLabel: string;
   autoFire: boolean;
+  autoAim: boolean;
   muted: boolean;
   volume: number;
   fireBoostActive: boolean;
@@ -149,6 +315,17 @@ export interface HudState {
   bossTimer: number;
   boss: BossHudInfo;
   glError: string | null;
+  // Graze & Color-Charge Loop
+  grazeCount: number;
+  grazeCombo: number;
+  grazeComboProgress: number;
+  colorStreak: number;
+  capacitorCharge: number; // 0..10
+  // Between-Wave Roguelike Upgrades
+  upgradeOpen: boolean;
+  upgradeChoices: UpgradeDef[];
+  upgradeWaitingForPeer: boolean;
+  upgradeStacks: UpgradeState;
   // Mobile & Touch UI
   isMobile: boolean;
   touchUi: boolean;
@@ -186,6 +363,7 @@ export function createInitialHudState(): HudState {
     phase: GamePhase.MENU,
     hp: 5,
     maxHp: 5,
+    absorbShield: 0,
     form: ShapeType.TRIANGLE,
     evolution: EvolutionState.BASE,
     synthesis: 0,
@@ -197,12 +375,14 @@ export function createInitialHudState(): HudState {
     multiplier: 1,
     comboProgress: 0,
     wave: 1,
+    waveProgress: 0,
     survivalTime: 0,
     bulletsAbsorbed: 0,
     enemiesDefeated: 0,
     highestShapeRank: 0,
     highestShapeLabel: 'TRIANGLE',
     autoFire: true,
+    autoAim: true,
     muted: false,
     volume: 0.55,
     fireBoostActive: false,
@@ -212,7 +392,8 @@ export function createInitialHudState(): HudState {
     bossTimer: 60,
     boss: {
       active: false,
-      name: 'THE ARCHITECT',
+      kind: BossKind.RING_DREADNOUGHT,
+      name: 'THE RING DREADNOUGHT',
       outerHp: 0,
       outerMax: 1,
       midHp: 0,
@@ -221,8 +402,19 @@ export function createInitialHudState(): HudState {
       innerMax: 1,
       coreHp: 0,
       coreMax: 1,
+      modulesHp: [],
+      modulesMax: 1,
     },
     glError: null,
+    grazeCount: 0,
+    grazeCombo: 0,
+    grazeComboProgress: 0,
+    colorStreak: 0,
+    capacitorCharge: 0,
+    upgradeOpen: false,
+    upgradeChoices: [],
+    upgradeWaitingForPeer: false,
+    upgradeStacks: createInitialUpgrades(),
     isMobile: isTouch,
     touchUi: isTouch,
     netRole: NetRole.SOLO,

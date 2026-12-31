@@ -1,5 +1,5 @@
 import PeerLib, { DataConnection } from 'peerjs';
-import { EnemyKind, EvolutionState, HazardKind, NetRole, NetStatus, ShapeType } from './types';
+import { EnemyKind, EvolutionState, HazardKind, NetRole, NetStatus, ShapeType, UpgradeId } from './types';
 
 // Safe interop: handles both ESM default class and wrapped namespace object
 const PeerCtor: typeof PeerLib =
@@ -59,9 +59,13 @@ export interface NetHazardSnap {
   c: ShapeType;
   live: boolean;
   tm: number;
+  r?: number;
+  v?: number;
 }
 
 export interface NetBossSnap {
+  bk?: string;
+  bi?: number;
   x: number;
   z: number;
   oh: number;
@@ -72,6 +76,8 @@ export interface NetBossSnap {
   im: number;
   ch: number;
   cm: number;
+  mhps?: number[];
+  mmax?: number;
 }
 
 export interface HostStatePacket {
@@ -80,6 +86,7 @@ export interface HostStatePacket {
   sc: number;
   mu: number;
   wv: number;
+  wvp?: number;
   sv: number;
   ab: number;
   ed: number;
@@ -96,12 +103,14 @@ export interface HostStatePacket {
     a: number;
     f: ShapeType;
     hp: number;
+    mhp?: number;
     dw: boolean;
     rt: number;
     bm: boolean;
   };
   p2: {
     hp: number;
+    mhp?: number;
     dw: boolean;
     rt: number;
     fb: boolean;
@@ -116,11 +125,21 @@ export interface HostStatePacket {
 
 export interface EventPacket {
   t: 'ev';
-  kind: 'restart' | 'pause' | 'sfx_absorb' | 'sfx_boom' | 'sfx_evo';
+  kind:
+    | 'restart'
+    | 'pause'
+    | 'sfx_absorb'
+    | 'sfx_boom'
+    | 'sfx_evo'
+    | 'upgrade_offer'
+    | 'upgrade_pick'
+    | 'upgrade_resume';
   x?: number;
   z?: number;
   c?: number;
   v?: number;
+  cards?: UpgradeId[];
+  upgradeId?: UpgradeId;
 }
 
 export type NetPacket = ClientInputPacket | HostStatePacket | EventPacket;

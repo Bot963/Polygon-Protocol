@@ -7,6 +7,9 @@ export interface ProceduralTexturePack {
   armorMap: THREE.CanvasTexture;
   armorBumpMap: THREE.CanvasTexture;
   scorchTexture: THREE.CanvasTexture;
+  rockMap: THREE.CanvasTexture;
+  rockBumpMap: THREE.CanvasTexture;
+  bioChitinMap: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -56,27 +59,27 @@ export function createProceduralTextures(maxAnisotropy = 4): ProceduralTexturePa
   hullCanvas.width = size;
   hullCanvas.height = size;
   const hctx = hullCanvas.getContext('2d')!;
-  hctx.fillStyle = '#1b2130';
+  hctx.fillStyle = '#bccbe0';
   hctx.fillRect(0, 0, size, size);
 
   // Micro carbon weave diagonal pattern
-  hctx.fillStyle = 'rgba(255,255,255,0.035)';
+  hctx.fillStyle = 'rgba(255,255,255,0.09)';
   for (let y = 0; y < size; y += 8) {
     for (let x = 0; x < size; x += 8) {
       if (((x + y) / 8) % 2 === 0) hctx.fillRect(x, y, 4, 4);
     }
   }
 
-  // Hex hull plates with slight shade variation
-  drawHexGrid(hctx, size, 28, '#0c0f18', 3.0, (_cx, _cy, c, r) => {
+  // Hex hull plates with subtle panel luminance variation
+  drawHexGrid(hctx, size, 28, '#5a6b84', 2.6, (_cx, _cy, c, r) => {
     const hash = Math.abs(Math.sin(c * 12.9898 + r * 78.233)) % 1;
-    const v = 22 + Math.floor(hash * 18);
-    return `rgb(${v}, ${v + 6}, ${v + 18})`;
+    const v = 165 + Math.floor(hash * 55);
+    return `rgb(${v}, ${Math.min(255, v + 8)}, ${Math.min(255, v + 18)})`;
   });
 
   // Panel rivets & beveled seams
-  hctx.strokeStyle = 'rgba(130, 175, 220, 0.22)';
-  hctx.lineWidth = 1.5;
+  hctx.strokeStyle = 'rgba(235, 245, 255, 0.45)';
+  hctx.lineWidth = 2.0;
   hctx.strokeRect(24, 24, size - 48, size - 48);
   hctx.strokeRect(128, 128, size - 256, size - 256);
 
@@ -152,17 +155,17 @@ export function createProceduralTextures(maxAnisotropy = 4): ProceduralTexturePa
   armorCanvas.width = size;
   armorCanvas.height = size;
   const actx = armorCanvas.getContext('2d')!;
-  actx.fillStyle = '#1b1d26';
+  actx.fillStyle = '#c4ccd8';
   actx.fillRect(0, 0, size, size);
 
   for (let y = 0; y < size; y += 2) {
-    const shade = 24 + Math.floor(Math.sin(y * 0.7) * 6 + Math.random() * 10);
-    actx.fillStyle = `rgb(${shade},${shade + 2},${shade + 6})`;
+    const shade = 172 + Math.floor(Math.sin(y * 0.7) * 14 + Math.random() * 20);
+    actx.fillStyle = `rgb(${shade},${Math.min(255, shade + 4)},${Math.min(255, shade + 10)})`;
     actx.fillRect(0, y, size, 2);
   }
-  // Panel grooves + caution corner ticks
-  actx.strokeStyle = '#090a0f';
-  actx.lineWidth = 6;
+  // Panel grooves + crisp beveled highlights
+  actx.strokeStyle = '#6d788b';
+  actx.lineWidth = 5;
   actx.strokeRect(10, 10, size - 20, size - 20);
   actx.beginPath();
   actx.moveTo(0, size / 2);
@@ -172,7 +175,7 @@ export function createProceduralTextures(maxAnisotropy = 4): ProceduralTexturePa
   actx.stroke();
 
   // Rivets
-  actx.fillStyle = '#525b70';
+  actx.fillStyle = '#eef4ff';
   [32, size - 32, size / 2 - 22, size / 2 + 22].forEach((px) => {
     [32, size - 32, size / 2 - 22, size / 2 + 22].forEach((py) => {
       actx.beginPath();
@@ -242,6 +245,133 @@ export function createProceduralTextures(maxAnisotropy = 4): ProceduralTexturePa
   const scorchTexture = new THREE.CanvasTexture(scorchCanvas);
   scorchTexture.colorSpace = THREE.SRGBColorSpace;
 
+  // 5. Cratered Asteroid / Meteor Rock (Color + Bump)
+  const rockCanvas = document.createElement('canvas');
+  rockCanvas.width = size;
+  rockCanvas.height = size;
+  const rctx = rockCanvas.getContext('2d')!;
+  rctx.fillStyle = '#a8a098';
+  rctx.fillRect(0, 0, size, size);
+
+  const rockBumpCanvas = document.createElement('canvas');
+  rockBumpCanvas.width = size;
+  rockBumpCanvas.height = size;
+  const rbctx = rockBumpCanvas.getContext('2d')!;
+  rbctx.fillStyle = '#808080';
+  rbctx.fillRect(0, 0, size, size);
+
+  // Coarse basalt mineral patches
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const rad = 8 + Math.random() * 28;
+    const tone = 115 + Math.floor(Math.random() * 78);
+    const warm = Math.floor(Math.random() * 22);
+    rctx.fillStyle = `rgba(${Math.min(255, tone + warm)}, ${Math.min(255, tone + 8)}, ${tone}, 0.45)`;
+    rctx.beginPath();
+    rctx.arc(x, y, rad, 0, Math.PI * 2);
+    rctx.fill();
+
+    const bt = 80 + Math.floor(Math.random() * 100);
+    rbctx.fillStyle = `rgba(${bt}, ${bt}, ${bt}, 0.4)`;
+    rbctx.beginPath();
+    rbctx.arc(x, y, rad * 0.9, 0, Math.PI * 2);
+    rbctx.fill();
+  }
+
+  // Impact craters with raised rims
+  for (let i = 0; i < 36; i++) {
+    const cx = Math.random() * size;
+    const cy = Math.random() * size;
+    const cr = 10 + Math.random() * 34;
+
+    const cg = rctx.createRadialGradient(cx - cr * 0.15, cy - cr * 0.15, cr * 0.1, cx, cy, cr);
+    cg.addColorStop(0, 'rgba(65, 58, 55, 0.88)');
+    cg.addColorStop(0.72, 'rgba(115, 108, 102, 0.5)');
+    cg.addColorStop(0.88, 'rgba(215, 205, 195, 0.65)');
+    cg.addColorStop(1, 'rgba(168, 160, 152, 0)');
+    rctx.fillStyle = cg;
+    rctx.beginPath();
+    rctx.arc(cx, cy, cr, 0, Math.PI * 2);
+    rctx.fill();
+
+    const bg = rbctx.createRadialGradient(cx, cy, cr * 0.05, cx, cy, cr);
+    bg.addColorStop(0, 'rgba(18, 18, 18, 0.9)');
+    bg.addColorStop(0.68, 'rgba(65, 65, 65, 0.65)');
+    bg.addColorStop(0.86, 'rgba(220, 220, 220, 0.78)');
+    bg.addColorStop(1, 'rgba(128, 128, 128, 0)');
+    rbctx.fillStyle = bg;
+    rbctx.beginPath();
+    rbctx.arc(cx, cy, cr, 0, Math.PI * 2);
+    rbctx.fill();
+  }
+
+  // Subtle glowing magma fissures inside deep rock
+  rctx.strokeStyle = 'rgba(255, 110, 42, 0.22)';
+  rctx.lineWidth = 1.6;
+  for (let i = 0; i < 14; i++) {
+    let x = Math.random() * size;
+    let y = Math.random() * size;
+    rctx.beginPath();
+    rctx.moveTo(x, y);
+    for (let s = 0; s < 4; s++) {
+      x += (Math.random() - 0.5) * 65;
+      y += (Math.random() - 0.5) * 65;
+      rctx.lineTo(x, y);
+    }
+    rctx.stroke();
+  }
+
+  const rockMap = new THREE.CanvasTexture(rockCanvas);
+  rockMap.colorSpace = THREE.SRGBColorSpace;
+  rockMap.wrapS = THREE.RepeatWrapping;
+  rockMap.wrapT = THREE.RepeatWrapping;
+  rockMap.anisotropy = maxAnisotropy;
+
+  const rockBumpMap = new THREE.CanvasTexture(rockBumpCanvas);
+  rockBumpMap.wrapS = THREE.RepeatWrapping;
+  rockBumpMap.wrapT = THREE.RepeatWrapping;
+  rockBumpMap.anisotropy = maxAnisotropy;
+
+  // 6. Alien Bio-Chitin Carapace texture (Bio-Wasp Swarmers)
+  const bioCanvas = document.createElement('canvas');
+  bioCanvas.width = size;
+  bioCanvas.height = size;
+  const bctx = bioCanvas.getContext('2d')!;
+  const bioGrad = bctx.createLinearGradient(0, 0, 0, size);
+  bioGrad.addColorStop(0, '#102826');
+  bioGrad.addColorStop(0.5, '#1d1632');
+  bioGrad.addColorStop(1, '#0e241f');
+  bctx.fillStyle = bioGrad;
+  bctx.fillRect(0, 0, size, size);
+
+  // Segmented overlapping carapace bands
+  for (let y = 0; y < size; y += 36) {
+    const segGrad = bctx.createLinearGradient(0, y, 0, y + 36);
+    segGrad.addColorStop(0, 'rgba(60, 255, 165, 0.28)');
+    segGrad.addColorStop(0.28, 'rgba(20, 46, 44, 0.72)');
+    segGrad.addColorStop(0.85, 'rgba(255, 20, 128, 0.22)');
+    segGrad.addColorStop(1, 'rgba(6, 10, 14, 0.92)');
+    bctx.fillStyle = segGrad;
+    bctx.fillRect(0, y, size, 36);
+
+    bctx.strokeStyle = 'rgba(110, 255, 185, 0.35)';
+    bctx.lineWidth = 2;
+    bctx.beginPath();
+    for (let x = 0; x <= size; x += 32) {
+      const oy = y + Math.sin((x / size) * Math.PI * 6) * 5;
+      if (x === 0) bctx.moveTo(x, oy);
+      else bctx.lineTo(x, oy);
+    }
+    bctx.stroke();
+  }
+
+  const bioChitinMap = new THREE.CanvasTexture(bioCanvas);
+  bioChitinMap.colorSpace = THREE.SRGBColorSpace;
+  bioChitinMap.wrapS = THREE.RepeatWrapping;
+  bioChitinMap.wrapT = THREE.RepeatWrapping;
+  bioChitinMap.anisotropy = maxAnisotropy;
+
   return {
     hullMap,
     hullBumpMap,
@@ -249,6 +379,9 @@ export function createProceduralTextures(maxAnisotropy = 4): ProceduralTexturePa
     armorMap,
     armorBumpMap,
     scorchTexture,
+    rockMap,
+    rockBumpMap,
+    bioChitinMap,
     dispose: () => {
       hullMap.dispose();
       hullBumpMap.dispose();
@@ -256,6 +389,9 @@ export function createProceduralTextures(maxAnisotropy = 4): ProceduralTexturePa
       armorMap.dispose();
       armorBumpMap.dispose();
       scorchTexture.dispose();
+      rockMap.dispose();
+      rockBumpMap.dispose();
+      bioChitinMap.dispose();
     },
   };
 }
@@ -283,10 +419,10 @@ export function createCyberEnvironmentMap(renderer: THREE.WebGLRenderer): THREE.
       varying vec3 vPos;
       void main() {
         vec3 n = normalize(vPos);
-        vec3 col = mix(vec3(0.03, 0.04, 0.11), vec3(0.08, 0.14, 0.28), max(0.0, n.y));
-        col += vec3(0.0, 0.28, 0.36) * exp(-pow(n.x + 0.65, 2.0) * 6.0) * 0.55;
-        col += vec3(0.38, 0.18, 0.02) * exp(-pow(n.x - 0.65, 2.0) * 6.0) * 0.5;
-        col += vec3(0.32, 0.02, 0.22) * exp(-pow(n.z + 0.7, 2.0) * 5.0) * 0.45;
+        vec3 col = mix(vec3(0.08, 0.12, 0.24), vec3(0.28, 0.42, 0.68), max(0.0, n.y));
+        col += vec3(0.0, 0.48, 0.62) * exp(-pow(n.x + 0.65, 2.0) * 4.5) * 0.72;
+        col += vec3(0.62, 0.36, 0.08) * exp(-pow(n.x - 0.65, 2.0) * 4.5) * 0.65;
+        col += vec3(0.55, 0.10, 0.42) * exp(-pow(n.z + 0.7, 2.0) * 4.0) * 0.58;
         gl_FragColor = vec4(col, 1.0);
       }
     `,

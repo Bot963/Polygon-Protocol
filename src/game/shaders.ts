@@ -172,3 +172,338 @@ export const ChromaticVignetteShader = {
     }
   `,
 };
+
+/**
+ * Custom GLSL swirling dark-violet / indigo logarithmic spiral accretion vortex
+ * matching Section 03 Void Gravity Wells on the reference sheet.
+ */
+export function createVortexMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uFade: { value: 1.0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uFade;
+      varying vec2 vUv;
+
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+
+        float angle = atan(p.y, p.x);
+        float twist = angle + log(max(r, 0.04)) * 4.2 - uTime * 3.4;
+
+        float arm1 = pow(0.5 + 0.5 * sin(twist * 3.0), 2.8);
+        float arm2 = pow(0.5 + 0.5 * sin(twist * 5.0 - uTime * 1.8), 4.0);
+        float swirl = arm1 * 0.8 + arm2 * 0.55;
+
+        // Bright lavender-indigo rim around a pitch-dark singularity core
+        float coreMask = smoothstep(0.14, 0.34, r);
+        float edgeMask = 1.0 - smoothstep(0.68, 1.0, r);
+        float ringGlow = exp(-pow((r - 0.25) * 9.0, 2.0));
+
+        vec3 darkVoid = vec3(0.03, 0.01, 0.08);
+        vec3 indigo = vec3(0.32, 0.14, 0.72);
+        vec3 violet = vec3(0.62, 0.24, 1.0);
+        vec3 lavender = vec3(0.84, 0.72, 1.0);
+
+        vec3 col = mix(darkVoid, indigo, swirl * coreMask);
+        col += violet * (arm1 * 0.65 + ringGlow * 0.9) * coreMask;
+        col += lavender * (arm2 * 0.55 + ringGlow * 0.75) * coreMask;
+
+        float coreShadow = 1.0 - smoothstep(0.08, 0.2, r);
+        col = mix(col, vec3(0.01, 0.0, 0.03), coreShadow * 0.92);
+
+        float alpha = clamp((swirl * 0.85 + ringGlow * 0.95 + coreShadow * 0.95) * edgeMask * uFade, 0.0, 0.96);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+}
+
+/**
+ * Custom GLSL scrolling rainbow / prismatic plasma hyper-beam shader
+ * matching Section 01 Overdrive armament on the reference sheet.
+ */
+export function createPrismaticBeamMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      varying vec2 vUv;
+
+      vec3 palette(float t) {
+        return 0.55 + 0.45 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
+      }
+
+      void main() {
+        float flow = vUv.y * 6.0 - uTime * 16.0;
+        float stripe = vUv.x * 3.0 + sin(flow * 1.4) * 0.16;
+        vec3 col = palette(stripe - uTime * 1.2);
+        float pulse = 0.75 + 0.25 * sin(flow * 2.2);
+        float coreEdge = 0.55 + 0.45 * abs(sin(vUv.x * 18.84 + uTime * 12.0));
+        gl_FragColor = vec4(col * (1.25 * pulse + 0.35 * coreEdge), 0.76);
+      }
+    `,
+  });
+}
+
+/**
+ * Custom GLSL turbulent boiling plasma shader for Small Stars and Supergiant Big Stars.
+ */
+export function createStarSurfaceMaterial(
+  colorCoreHex: number,
+  colorEdgeHex: number,
+  colorHotHex = 0xffffff,
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uCore: { value: new THREE.Color(colorCoreHex) },
+      uEdge: { value: new THREE.Color(colorEdgeHex) },
+      uHot: { value: new THREE.Color(colorHotHex) },
+      uPulse: { value: 1.0 },
+    },
+    vertexShader: `
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      varying vec3 vLocal;
+      uniform float uTime;
+      void main() {
+        vLocal = position;
+        float boil = 0.045 * sin(position.x * 7.0 + uTime * 3.8)
+                   * cos(position.y * 6.5 - uTime * 3.1)
+                   + 0.03 * sin(position.z * 9.0 + uTime * 5.2);
+        vec3 displaced = position * (1.0 + boil);
+        vec4 worldPos = modelMatrix * vec4(displaced, 1.0);
+        vNormalW = normalize(mat3(modelMatrix) * normal);
+        vViewDir = normalize(cameraPosition - worldPos.xyz);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uCore;
+      uniform vec3 uEdge;
+      uniform vec3 uHot;
+      uniform float uPulse;
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      varying vec3 vLocal;
+
+      float hash3(vec3 p) {
+        return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+      }
+
+      float noise3(vec3 p) {
+        vec3 i = floor(p);
+        vec3 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float n000 = hash3(i + vec3(0.0, 0.0, 0.0));
+        float n100 = hash3(i + vec3(1.0, 0.0, 0.0));
+        float n010 = hash3(i + vec3(0.0, 1.0, 0.0));
+        float n110 = hash3(i + vec3(1.0, 1.0, 0.0));
+        float n001 = hash3(i + vec3(0.0, 0.0, 1.0));
+        float n101 = hash3(i + vec3(1.0, 0.0, 1.0));
+        float n011 = hash3(i + vec3(0.0, 1.0, 1.0));
+        float n111 = hash3(i + vec3(1.0, 1.0, 1.0));
+        return mix(
+          mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
+          mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
+          f.z
+        );
+      }
+
+      void main() {
+        vec3 n = normalize(vLocal);
+        float f1 = noise3(n * 3.8 + vec3(uTime * 0.45, -uTime * 0.35, uTime * 0.25));
+        float f2 = noise3(n * 7.6 - vec3(uTime * 0.8, uTime * 0.55, -uTime * 0.6));
+        float plasma = f1 * 0.65 + f2 * 0.35;
+
+        float ndv = max(dot(normalize(vNormalW), normalize(vViewDir)), 0.0);
+        float limb = pow(1.0 - ndv, 2.2);
+
+        vec3 col = mix(uEdge, uCore, smoothstep(0.18, 0.72, plasma));
+        col = mix(col, uHot, smoothstep(0.68, 0.96, plasma) * 0.85);
+        col += uEdge * limb * 1.15;
+        col *= (1.15 + 0.22 * sin(uTime * 4.5)) * uPulse;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+}
+
+/**
+ * Custom GLSL additive Fresnel corona shell around stars.
+ */
+export function createStarCoronaMaterial(colorHex: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.BackSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color(colorHex) },
+      uFade: { value: 1.0 },
+    },
+    vertexShader: `
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      varying vec3 vLocal;
+      void main() {
+        vLocal = position;
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vNormalW = normalize(mat3(modelMatrix) * normal);
+        vViewDir = normalize(cameraPosition - worldPos.xyz);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uColor;
+      uniform float uFade;
+      varying vec3 vNormalW;
+      varying vec3 vViewDir;
+      varying vec3 vLocal;
+      void main() {
+        float rim = clamp(dot(normalize(-vNormalW), normalize(vViewDir)), 0.0, 1.0);
+        float glow = pow(1.0 - rim, 2.6);
+        float flare = 0.78 + 0.22 * sin(atan(vLocal.z, vLocal.x) * 8.0 - uTime * 3.5)
+                           * cos(vLocal.y * 5.0 + uTime * 2.2);
+        vec3 col = uColor * glow * flare * 2.0;
+        float alpha = clamp(glow * flare * 0.85 * uFade, 0.0, 0.9);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+}
+
+/**
+ * Warped swirling violet/white relativistic accretion disk shader for Black Holes.
+ */
+export function createAccretionDiskMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uFade: { value: 1.0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uFade;
+      varying vec2 vUv;
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r > 1.0 || r < 0.16) discard;
+        float ang = atan(p.y, p.x);
+        float spiral = ang + 1.6 / max(r, 0.2) - uTime * 3.6;
+
+        float band1 = pow(0.5 + 0.5 * sin(spiral * 3.0), 2.2);
+        float band2 = pow(0.5 + 0.5 * sin(spiral * 5.0 + r * 9.0 - uTime * 2.2), 3.2);
+        float ring = exp(-pow((r - 0.32) * 8.5, 2.0));
+        float outerFade = 1.0 - smoothstep(0.62, 1.0, r);
+        float innerEdge = smoothstep(0.16, 0.28, r);
+
+        vec3 violet = vec3(0.58, 0.18, 1.0);
+        vec3 indigo = vec3(0.24, 0.38, 1.0);
+        vec3 whiteHot = vec3(0.95, 0.88, 1.0);
+
+        vec3 col = indigo * (0.4 + band1 * 0.8) + violet * (band1 * 0.9 + band2 * 0.7) + whiteHot * (ring * 1.45 + band2 * 0.45);
+        float alpha = clamp((band1 * 0.65 + band2 * 0.45 + ring * 0.95) * outerFade * innerEdge * uFade, 0.0, 0.95);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+}
+
+/**
+ * Diegetic radial Hydrogen Fuel Ring shader around Big Stars:
+ * Steadily shrinks angular fill from 1.0 -> 0.0 over the star's lifetime,
+ * shifting color from cool blue/gold into urgent flashing crimson-white before Supernova!
+ */
+export function createHydrogenRingMaterial(colorHex: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uFuel: { value: 1.0 },
+      uColor: { value: new THREE.Color(colorHex) },
+      uWarnColor: { value: new THREE.Color(0xff3822) },
+      uFade: { value: 1.0 },
+    },
+    vertexShader: `
+      varying vec3 vLocal;
+      void main() {
+        vLocal = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uFuel;
+      uniform vec3 uColor;
+      uniform vec3 uWarnColor;
+      uniform float uFade;
+      varying vec3 vLocal;
+      void main() {
+        float ang = atan(vLocal.x, -vLocal.z);
+        float norm = (ang + 3.14159265) / 6.2831853;
+        if (norm > uFuel) discard;
+
+        float warn = smoothstep(0.38, 0.05, uFuel);
+        float strobe = warn > 0.0 ? (0.72 + 0.28 * sin(uTime * 22.0)) : 1.0;
+        vec3 col = mix(uColor, uWarnColor, warn);
+        col = mix(col, vec3(1.0), smoothstep(0.12, 0.0, uFuel) * (0.4 + 0.6 * abs(sin(uTime * 30.0))));
+
+        // Crisp glowing leading tip edge of the fuel arc
+        float tip = exp(-pow(abs(norm - uFuel) * 32.0, 2.0));
+        col += vec3(1.0) * tip * 0.9;
+
+        gl_FragColor = vec4(col * (1.35 * strobe), clamp((0.88 + tip * 0.2) * uFade, 0.0, 1.0));
+      }
+    `,
+  });
+}
+
+

@@ -276,7 +276,7 @@ export class Game {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = this.isMobile ? 1.24 : 1.18;
+    this.renderer.toneMappingExposure = this.computeIsMobileView() ? 0.85 : 1.0;
     const maxDpr = this.isMobile ? 1.2 : 1.5;
     this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, maxDpr));
     const width = container.clientWidth || window.innerWidth;
@@ -387,6 +387,7 @@ export class Game {
     setEntityTextures(this.textures);
     this.enemyPool = new EnemyPool(this.scene);
     this.hazardPool = new HazardPool(this.scene);
+    this.applyDisplayQuality();
     this.boss = new Boss(this.scene);
     this.boss.onSpawnRaider = (rx, rz) => {
       if (this.enemies.length >= 20) return;
@@ -744,6 +745,8 @@ export class Game {
       this.virtualMoveZ = 0;
       this.virtualAimActive = false;
       this.directTouchActive = false;
+      this.touchActive = false;
+      this.dragPointerId = null;
     }
     this.emitHud();
   }
@@ -842,7 +845,7 @@ export class Game {
       this.pendingAdvanceWave = false;
       this.wave++;
       this.waveTimer = 0;
-      this.showBanner(`WAVE ${this.wave} — ENGAGED`, '#00F0FF', 1.9);
+      this.showBanner(`WAVE ${this.wave} — ENGAGED`, '#00F0FF', 1.2);
       if (this.wave % 5 === 0 && !this.boss.active && this.pendingBossTimer <= 0) {
         this.telegraphBoss();
       }
@@ -1331,8 +1334,8 @@ export class Game {
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) mx -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) mx += 1;
 
-    // Direct-touch open-arena fallback: raycast onto Y=0 plane with -1.2 Z offset so finger never covers ship
-    if (this.directTouchActive && Math.abs(this.virtualMoveX) < 0.05 && Math.abs(this.virtualMoveZ) < 0.05) {
+    // Direct-touch open-arena fallback (only active when Touch UI is enabled and no keyboard/D-Pad input is held)
+    if (this.touchUi && this.directTouchActive && Math.abs(mx) < 0.05 && Math.abs(mz) < 0.05) {
       _ndc.set(this.pointerX, this.pointerY);
       _raycaster.setFromCamera(_ndc, this.camera);
       if (_raycaster.ray.intersectPlane(_groundPlane, _intersectPt)) {
@@ -3331,6 +3334,30 @@ export class Game {
     this.onHudUpdate(state);
   }
 
+  private computeIsMobileView(): boolean {
+    return window.innerWidth < 960 || window.innerHeight < 540 || navigator.maxTouchPoints > 0;
+  }
+
+  private applyDisplayQuality(): void {
+    const isMobileView = this.computeIsMobileView();
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = isMobileView ? 0.85 : 1.0;
+    if (this.bloomPass) {
+      if (isMobileView) {
+        this.bloomPass.strength = 0.22;
+        this.bloomPass.radius = 0.25;
+        this.bloomPass.threshold = 0.90;
+      } else {
+        this.bloomPass.strength = 0.45;
+        this.bloomPass.radius = 0.40;
+        this.bloomPass.threshold = 0.80;
+      }
+    }
+    this.player.setMobileVisuals(isMobileView);
+    this.remotePlayer.setMobileVisuals(isMobileView);
+    this.hazardPool.setMobileVisuals(isMobileView);
+  }
+
   private readonly onResize = (): void => {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
@@ -3350,6 +3377,7 @@ export class Game {
     if (this.bloomPass) {
       this.bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
     }
+    this.applyDisplayQuality();
   };
 
   private readonly onVisibilityChange = (): void => {
@@ -3416,6 +3444,9 @@ export class Game {
   };
 
   private readonly onKeyUp = (e: KeyboardEvent): void => {
+    if (e.code === 'Space' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
+      e.preventDefault();
+    }
     this.keys.delete(e.code);
   };
 

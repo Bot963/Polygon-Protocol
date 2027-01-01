@@ -1039,24 +1039,71 @@ export function buildOctagonOverdriveShip(): {
   );
   group.add(halo, haloOuter);
 
-  // Wide multi-colored Prismatic Hyper-Beam (bounded inside arena length 26)
+  // Vivid multi-colored Prismatic Hyper-Beam (NormalBlending, strict low emissivity for crisp mobile clarity)
+  const isInitialMobile =
+    typeof window !== 'undefined' &&
+    (window.innerWidth < 960 || window.innerHeight < 540 || navigator.maxTouchPoints > 0);
+  const bandOpacity = isInitialMobile ? 0.40 : 0.55;
+
   const beam = new THREE.Group();
   const beamLen = 26;
   const rainbowMat = createPrismaticBeamMaterial();
-  const outerGeo = new THREE.CylinderGeometry(1.2, 1.45, beamLen, 16, 1, true);
+  rainbowMat.uniforms.uOpacity.value = bandOpacity;
+  rainbowMat.uniforms.uIntensity.value = isInitialMobile ? 0.28 : 0.34;
+  const outerGeo = new THREE.CylinderGeometry(1.18, 1.42, beamLen, 16, 1, true);
   outerGeo.rotateX(Math.PI / 2);
   outerGeo.translate(0, 0, -beamLen * 0.5 - 0.8);
   beam.add(new THREE.Mesh(outerGeo, rainbowMat));
 
-  const ribbonGeo = new THREE.PlaneGeometry(2.85, beamLen);
+  // Wide horizontal prismatic ribbon (Cyan / Magenta / Amber)
+  const ribbonGeo = new THREE.PlaneGeometry(2.95, beamLen);
   ribbonGeo.rotateX(-Math.PI / 2);
   ribbonGeo.translate(0, 0.08, -beamLen * 0.5 - 0.8);
   beam.add(new THREE.Mesh(ribbonGeo, rainbowMat));
 
-  const innerGeo = new THREE.CylinderGeometry(0.36, 0.48, beamLen, 12);
+  // Distinct saturated outer color bands (Cyan #00d8ff, Magenta #ec4899, Amber #f59e0b)
+  const bandSpecs: Array<{ color: number; xOffset: number; width: number; yOffset: number }> = [
+    { color: 0x00d8ff, xOffset: -0.68, width: 0.92, yOffset: 0.14 },
+    { color: 0xec4899, xOffset: 0.68, width: 0.92, yOffset: 0.14 },
+    { color: 0xf59e0b, xOffset: 0.0, width: 1.45, yOffset: 0.02 },
+  ];
+  for (const b of bandSpecs) {
+    const bGeo = new THREE.PlaneGeometry(b.width, beamLen);
+    bGeo.rotateX(-Math.PI / 2);
+    bGeo.translate(b.xOffset, b.yOffset, -beamLen * 0.5 - 0.8);
+    const bMat = new THREE.MeshStandardMaterial({
+      color: b.color,
+      emissive: b.color,
+      emissiveIntensity: 0.30,
+      roughness: 0.35,
+      metalness: 0.08,
+      transparent: true,
+      opacity: bandOpacity,
+      blending: THREE.NormalBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const bMesh = new THREE.Mesh(bGeo, bMat);
+    bMesh.userData.isBeamBand = true;
+    beam.add(bMesh);
+  }
+
+  // Thin crisp inner core line (radius 0.18, opacity 0.70, emissivity 0.35 — never clips to solid white)
+  const innerGeo = new THREE.CylinderGeometry(0.18, 0.18, beamLen, 10);
   innerGeo.rotateX(Math.PI / 2);
-  innerGeo.translate(0, 0, -beamLen * 0.5 - 0.8);
-  beam.add(new THREE.Mesh(innerGeo, makeNeonMat(0xffffff, 3.2, 0.96)));
+  innerGeo.translate(0, 0.06, -beamLen * 0.5 - 0.8);
+  const innerCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xe0f2fe,
+    emissive: 0x00d8ff,
+    emissiveIntensity: 0.35,
+    roughness: 0.25,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.70,
+    blending: THREE.NormalBlending,
+    depthWrite: false,
+  });
+  beam.add(new THREE.Mesh(innerGeo, innerCoreMat));
   beam.visible = false;
   group.add(beam);
 

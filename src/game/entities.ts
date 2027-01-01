@@ -1874,15 +1874,18 @@ export class Hazard {
       this.bhCore.position.y = 0.55;
       this.group.add(this.bhCore);
 
-      // Photon ring outline
+      // Photon ring outline (NormalBlending dark-violet/indigo, no additive white blowout)
       this.bhRing = new THREE.Mesh(
-        new THREE.TorusGeometry(1.06, 0.08, 10, 36),
-        new THREE.MeshBasicMaterial({
-          color: 0xe8d0ff,
-          toneMapped: false,
+        new THREE.TorusGeometry(1.06, 0.085, 10, 36),
+        new THREE.MeshStandardMaterial({
+          color: 0x6d28d9,
+          emissive: 0x7c3aed,
+          emissiveIntensity: 0.30,
+          roughness: 0.35,
+          metalness: 0.2,
           transparent: true,
-          opacity: 0.92,
-          blending: THREE.AdditiveBlending,
+          opacity: 0.55,
+          blending: THREE.NormalBlending,
           depthWrite: false,
         }),
       );
@@ -1890,7 +1893,7 @@ export class Hazard {
       this.bhRing.rotation.x = Math.PI * 0.42;
       this.group.add(this.bhRing);
 
-      // Warped relativistic accretion disk shader
+      // Warped relativistic accretion disk shader (NormalBlending translucent violet/indigo)
       this.accretionMat = createAccretionDiskMaterial();
       const diskGeo = new THREE.PlaneGeometry(11.6, 11.6);
       diskGeo.rotateX(-Math.PI / 2);
@@ -1903,10 +1906,9 @@ export class Hazard {
       const pMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.85,
-        blending: THREE.AdditiveBlending,
+        opacity: 0.55,
+        blending: THREE.NormalBlending,
         depthWrite: false,
-        toneMapped: false,
       });
       const count = 40;
       this.bhParticles = new THREE.InstancedMesh(pGeo, pMat, count);
@@ -1919,7 +1921,7 @@ export class Hazard {
           spd: 1.8 + (i % 5) * 0.45,
           y: 0.18 + (i % 4) * 0.14,
         });
-        _color.setHex(i % 3 === 0 ? 0xf5e8ff : i % 3 === 1 ? 0x9b4dff : 0x5c8aff).multiplyScalar(1.5);
+        _color.setHex(i % 3 === 0 ? 0xa855f7 : i % 3 === 1 ? 0x6d28d9 : 0x4f46e5);
         this.bhParticles.setColorAt(i, _color);
       }
       if (this.bhParticles.instanceColor) this.bhParticles.instanceColor.needsUpdate = true;
@@ -1929,26 +1931,26 @@ export class Hazard {
       this.heatRadius = 3.7;
       this.radius = this.heatRadius;
 
-      this.starMat = createStarSurfaceMaterial(0xffd24c, 0xff5a00, 0xffffff);
+      this.starMat = createStarSurfaceMaterial(0xffd24c, 0xff5a00, 0xffe4b5);
       this.starMesh = new THREE.Mesh(new THREE.SphereGeometry(1.08, 22, 16), this.starMat);
       this.starMesh.position.y = 0.9;
       this.group.add(this.starMesh);
 
-      this.coronaMat = createStarCoronaMaterial(0xff9922);
+      this.coronaMat = createStarCoronaMaterial(0xf59e0b);
       this.coronaMesh = new THREE.Mesh(new THREE.SphereGeometry(1.78, 20, 14), this.coronaMat);
       this.coronaMesh.position.y = 0.9;
       this.group.add(this.coronaMesh);
 
-      // Subtle heat-hazard perimeter ring on floor
+      // Clean semi-transparent heat-hazard perimeter ring on floor
       const ringGeo = new THREE.RingGeometry(this.heatRadius - 0.14, this.heatRadius, 48).rotateX(-Math.PI / 2);
       this.heatRing = new THREE.Mesh(
         ringGeo,
         new THREE.MeshBasicMaterial({
           color: 0xff8822,
           transparent: true,
-          opacity: 0.36,
+          opacity: 0.35,
           side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
+          blending: THREE.NormalBlending,
           depthWrite: false,
         }),
       );
@@ -1958,11 +1960,10 @@ export class Hazard {
       // Solar flare orbiting sparks (1 InstancedMesh)
       const fGeo = new THREE.OctahedronGeometry(0.16, 0);
       const fMat = new THREE.MeshBasicMaterial({
-        color: 0xffc844,
-        toneMapped: false,
+        color: 0xf59e0b,
         transparent: true,
-        opacity: 0.9,
-        blending: THREE.AdditiveBlending,
+        opacity: 0.55,
+        blending: THREE.NormalBlending,
         depthWrite: false,
       });
       this.flareInst = new THREE.InstancedMesh(fGeo, fMat, 18);
@@ -1977,49 +1978,49 @@ export class Hazard {
       this.blastRadius = 13.8;
       this.radius = this.pullRadius;
 
-      this.starMat = createStarSurfaceMaterial(0xd8f3ff, 0x3b82ff, 0xffffff);
+      this.starMat = createStarSurfaceMaterial(0x7dd3fc, 0x2563eb, 0xe0f2fe);
       this.starMesh = new THREE.Mesh(new THREE.SphereGeometry(1.98, 26, 20), this.starMat);
       this.starMesh.position.y = 1.25;
       this.group.add(this.starMesh);
 
-      this.coronaMat = createStarCoronaMaterial(0x66ccff);
+      this.coronaMat = createStarCoronaMaterial(0x38bdf8);
       this.coronaMesh = new THREE.Mesh(new THREE.SphereGeometry(3.25, 22, 16), this.coronaMat);
       this.coronaMesh.position.y = 1.25;
       this.group.add(this.coronaMesh);
 
       // Diegetic Hydrogen Fuel Ring (shrinks steadily from 1.0 -> 0.0 over 12.9s!)
-      this.fuelRingMat = createHydrogenRingMaterial(0x66d4ff);
+      this.fuelRingMat = createHydrogenRingMaterial(0x38bdf8);
       const fuelGeo = new THREE.RingGeometry(2.65, 3.18, 64).rotateX(-Math.PI / 2);
       this.fuelRingMesh = new THREE.Mesh(fuelGeo, this.fuelRingMat);
       this.fuelRingMesh.position.y = 0.14;
       this.group.add(this.fuelRingMesh);
 
-      // Vivid gravity-well / supernova blast perimeter indicator on arena floor
+      // Clean semi-transparent gravity-well perimeter indicator (opacity 0.35)
       const wellGeo = new THREE.RingGeometry(this.pullRadius - 0.22, this.pullRadius, 64).rotateX(-Math.PI / 2);
       this.wellRing = new THREE.Mesh(
         wellGeo,
         new THREE.MeshBasicMaterial({
-          color: 0x77ddff,
+          color: 0x38bdf8,
           transparent: true,
-          opacity: 0.44,
+          opacity: 0.35,
           side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
+          blending: THREE.NormalBlending,
           depthWrite: false,
         }),
       );
       this.wellRing.position.y = 0.05;
       this.group.add(this.wellRing);
 
-      // Lethal core event horizon warning ring
+      // Lethal core event horizon warning ring (soft cyan-white, NormalBlending)
       const coreRingGeo = new THREE.RingGeometry(this.coreRadius - 0.12, this.coreRadius + 0.14, 48).rotateX(-Math.PI / 2);
       this.heatRing = new THREE.Mesh(
         coreRingGeo,
         new THREE.MeshBasicMaterial({
-          color: 0xffffff,
+          color: 0x7dd3fc,
           transparent: true,
-          opacity: 0.65,
+          opacity: 0.42,
           side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
+          blending: THREE.NormalBlending,
           depthWrite: false,
         }),
       );
@@ -2028,11 +2029,10 @@ export class Hazard {
 
       const fGeo = new THREE.OctahedronGeometry(0.22, 0);
       const fMat = new THREE.MeshBasicMaterial({
-        color: 0xbbeeff,
-        toneMapped: false,
+        color: 0x7dd3fc,
         transparent: true,
-        opacity: 0.9,
-        blending: THREE.AdditiveBlending,
+        opacity: 0.55,
+        blending: THREE.NormalBlending,
         depthWrite: false,
       });
       this.flareInst = new THREE.InstancedMesh(fGeo, fMat, 28);
@@ -2240,7 +2240,7 @@ export class Hazard {
         if (this.compressing) {
           const cProg = Math.min(1, (timer - BIG_STAR_COMPRESS_START) / (BIG_STAR_LIFETIME - BIG_STAR_COMPRESS_START));
           s = 1.0 - cProg * 0.72;
-          strobe = 1.0 + Math.abs(Math.sin(timer * 48)) * 1.45;
+          strobe = 1.0 + Math.abs(Math.sin(timer * 48)) * 0.55;
         }
         if (this.fuelRingMat) {
           this.fuelRingMat.uniforms.uTime.value = timer;
@@ -2255,36 +2255,36 @@ export class Hazard {
       if (this.starMat) {
         this.starMat.uniforms.uTime.value = timer;
         this.starMat.uniforms.uPulse.value = isLive
-          ? (1.0 + Math.sin(timer * (this.compressing ? 26 : 6)) * 0.14) * strobe
-          : 0.75;
+          ? (0.94 + Math.sin(timer * (this.compressing ? 26 : 6)) * 0.08) * strobe
+          : 0.72;
       }
       if (this.coronaMat) {
         this.coronaMat.uniforms.uTime.value = timer;
-        this.coronaMat.uniforms.uFade.value = Math.min(1, s * (this.compressing ? 1.5 : 1));
+        this.coronaMat.uniforms.uFade.value = Math.min(1, s * (this.compressing ? 1.15 : 1));
       }
       if (this.starMesh) {
         this.starMesh.scale.setScalar(Math.max(0.05, s));
         this.starMesh.rotation.y = timer * (isBig ? (this.compressing ? 2.4 : 0.35) : 0.6);
       }
       if (this.coronaMesh) {
-        const cPulse = 1 + Math.sin(timer * (this.compressing ? 24 : 4.5)) * 0.08;
+        const cPulse = 1 + Math.sin(timer * (this.compressing ? 24 : 4.5)) * 0.06;
         this.coronaMesh.scale.setScalar(Math.max(0.05, s * cPulse));
       }
       if (this.heatRing) {
         (this.heatRing.material as THREE.MeshBasicMaterial).opacity =
-          (isBig ? (this.compressing ? 0.92 : 0.52) : 0.3) * enter + Math.sin(timer * (this.compressing ? 36 : 10)) * 0.12 * enter;
+          (isBig ? (this.compressing ? 0.56 : 0.36) : 0.28) * enter + Math.sin(timer * (this.compressing ? 36 : 10)) * 0.07 * enter;
         this.heatRing.scale.setScalar(Math.max(0.05, s));
       }
       if (this.wellRing) {
         const wMat = this.wellRing.material as THREE.MeshBasicMaterial;
         if (this.compressing) {
-          wMat.color.setHex(0xffffff);
-          wMat.opacity = 0.55 + Math.abs(Math.sin(timer * 32)) * 0.4;
+          wMat.color.setHex(0xfde68a);
+          wMat.opacity = 0.38 + Math.abs(Math.sin(timer * 32)) * 0.22;
           const cProg = Math.min(1, (timer - BIG_STAR_COMPRESS_START) / (BIG_STAR_LIFETIME - BIG_STAR_COMPRESS_START));
           this.wellRing.scale.setScalar(Math.max(0.22, 1.0 - cProg * 0.65));
         } else {
-          wMat.color.setHex(this.variant === 0 ? 0x66d4ff : 0xff7036);
-          wMat.opacity = (0.24 + Math.sin(timer * 5.2) * 0.12) * enter;
+          wMat.color.setHex(this.variant === 0 ? 0x38bdf8 : 0xf97316);
+          wMat.opacity = (0.28 + Math.sin(timer * 5.2) * 0.07) * enter;
           this.wellRing.scale.setScalar(Math.max(0.05, enter));
         }
       }
@@ -2390,6 +2390,18 @@ export class Hazard {
     this.animateVisuals(timer, isLive);
   }
 
+  public setMobileVisuals(isMobile: boolean): void {
+    if (this.coronaMat && this.coronaMat.uniforms.uIntensity) {
+      this.coronaMat.uniforms.uIntensity.value = isMobile ? 0.45 : 0.65;
+    }
+    if (this.starMat && this.starMat.uniforms.uIntensity) {
+      this.starMat.uniforms.uIntensity.value = isMobile ? 0.68 : 0.86;
+    }
+    if (this.accretionMat && this.accretionMat.uniforms.uIntensity) {
+      this.accretionMat.uniforms.uIntensity.value = isMobile ? 0.24 : 0.32;
+    }
+  }
+
   public dispose(): void {
     this.scene.remove(this.group);
     if (this.bhParticles) this.bhParticles.dispose();
@@ -2454,6 +2466,14 @@ export class HazardPool {
     for (const arr of [this.asteroids, this.meteors, this.blackHoles, this.smallStars, this.bigStars]) {
       for (let i = 0; i < arr.length; i++) {
         arr[i].release();
+      }
+    }
+  }
+
+  public setMobileVisuals(isMobile: boolean): void {
+    for (const arr of [this.blackHoles, this.smallStars, this.bigStars]) {
+      for (let i = 0; i < arr.length; i++) {
+        arr[i].setMobileVisuals(isMobile);
       }
     }
   }

@@ -846,6 +846,21 @@ export class Player {
     this.octagonBuilt.group.visible = this.evolution === EvolutionState.OCTAGON;
   }
 
+  public setMobileVisuals(isMobile: boolean): void {
+    const bandOpacity = isMobile ? 0.40 : 0.55;
+    for (const child of this.octagonBuilt.beam.children) {
+      const mesh = child as THREE.Mesh;
+      if (mesh.material instanceof THREE.ShaderMaterial && mesh.material.uniforms.uOpacity) {
+        mesh.material.uniforms.uOpacity.value = bandOpacity;
+        if (mesh.material.uniforms.uIntensity) {
+          mesh.material.uniforms.uIntensity.value = isMobile ? 0.28 : 0.34;
+        }
+      } else if (mesh.userData.isBeamBand && mesh.material instanceof THREE.MeshStandardMaterial) {
+        mesh.material.opacity = bandOpacity;
+      }
+    }
+  }
+
   public dispose(): void {
     this.scene.remove(this.root);
     this.scene.remove(this.diegetic.group);
@@ -1028,6 +1043,21 @@ export class RemotePlayer {
       this.evolution === EvolutionState.BASE && this.form === ShapeType.CIRCLE;
     this.pentagonBuilt.group.visible = this.evolution === EvolutionState.PENTAGON;
     this.octagonBuilt.group.visible = this.evolution === EvolutionState.OCTAGON;
+  }
+
+  public setMobileVisuals(isMobile: boolean): void {
+    const bandOpacity = isMobile ? 0.40 : 0.55;
+    for (const child of this.octagonBuilt.beam.children) {
+      const mesh = child as THREE.Mesh;
+      if (mesh.material instanceof THREE.ShaderMaterial && mesh.material.uniforms.uOpacity) {
+        mesh.material.uniforms.uOpacity.value = bandOpacity;
+        if (mesh.material.uniforms.uIntensity) {
+          mesh.material.uniforms.uIntensity.value = isMobile ? 0.28 : 0.34;
+        }
+      } else if (mesh.userData.isBeamBand && mesh.material instanceof THREE.MeshStandardMaterial) {
+        mesh.material.opacity = bandOpacity;
+      }
+    }
   }
 
   public dispose(): void {

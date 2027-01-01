@@ -243,9 +243,11 @@ export function createPrismaticBeamMaterial(): THREE.ShaderMaterial {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     uniforms: {
       uTime: { value: 0 },
+      uOpacity: { value: 0.55 },
+      uIntensity: { value: 0.32 },
     },
     vertexShader: `
       varying vec2 vUv;
@@ -256,19 +258,33 @@ export function createPrismaticBeamMaterial(): THREE.ShaderMaterial {
     `,
     fragmentShader: `
       uniform float uTime;
+      uniform float uOpacity;
+      uniform float uIntensity;
       varying vec2 vUv;
 
-      vec3 palette(float t) {
-        return 0.55 + 0.45 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
-      }
-
       void main() {
-        float flow = vUv.y * 6.0 - uTime * 16.0;
-        float stripe = vUv.x * 3.0 + sin(flow * 1.4) * 0.16;
-        vec3 col = palette(stripe - uTime * 1.2);
-        float pulse = 0.75 + 0.25 * sin(flow * 2.2);
-        float coreEdge = 0.55 + 0.45 * abs(sin(vUv.x * 18.84 + uTime * 12.0));
-        gl_FragColor = vec4(col * (1.25 * pulse + 0.35 * coreEdge), 0.76);
+        // Flowing saturated tri-chromatic prismatic bands: Cyan #00d8ff, Magenta #ec4899, Amber #f59e0b
+        vec3 cyan = vec3(0.0, 0.847, 1.0);
+        vec3 magenta = vec3(0.925, 0.282, 0.6);
+        vec3 amber = vec3(0.961, 0.62, 0.043);
+
+        float flow = vUv.y * 5.0 - uTime * 11.0;
+        float band = fract(vUv.x * 3.0 + sin(flow * 1.1) * 0.14 - uTime * 0.95);
+        vec3 col;
+        if (band < 0.333) {
+          col = mix(cyan, magenta, smoothstep(0.0, 0.333, band));
+        } else if (band < 0.666) {
+          col = mix(magenta, amber, smoothstep(0.333, 0.666, band));
+        } else {
+          col = mix(amber, cyan, smoothstep(0.666, 1.0, band));
+        }
+
+        // Strict low emissivity so beam stays vivid cyan/magenta/amber without white-out on mobile
+        float pulse = 0.5 + 0.5 * sin(flow * 2.0);
+        float intensity = uIntensity + 0.06 * pulse;
+        float edgeFade = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
+        float alpha = mix(0.18, uOpacity, edgeFade);
+        gl_FragColor = vec4(col * (intensity + 0.36), alpha);
       }
     `,
   });
@@ -289,6 +305,7 @@ export function createStarSurfaceMaterial(
       uEdge: { value: new THREE.Color(colorEdgeHex) },
       uHot: { value: new THREE.Color(colorHotHex) },
       uPulse: { value: 1.0 },
+      uIntensity: { value: 0.78 },
     },
     vertexShader: `
       varying vec3 vNormalW;
@@ -313,6 +330,7 @@ export function createStarSurfaceMaterial(
       uniform vec3 uEdge;
       uniform vec3 uHot;
       uniform float uPulse;
+      uniform float uIntensity;
       varying vec3 vNormalW;
       varying vec3 vViewDir;
       varying vec3 vLocal;
@@ -350,9 +368,9 @@ export function createStarSurfaceMaterial(
         float limb = pow(1.0 - ndv, 2.2);
 
         vec3 col = mix(uEdge, uCore, smoothstep(0.18, 0.72, plasma));
-        col = mix(col, uHot, smoothstep(0.68, 0.96, plasma) * 0.85);
-        col += uEdge * limb * 1.15;
-        col *= (1.15 + 0.22 * sin(uTime * 4.5)) * uPulse;
+        col = mix(col, uHot, smoothstep(0.72, 0.96, plasma) * 0.45);
+        col += uEdge * limb * 0.48;
+        col *= (0.92 + 0.12 * sin(uTime * 4.5)) * uPulse * uIntensity;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -367,11 +385,12 @@ export function createStarCoronaMaterial(colorHex: number): THREE.ShaderMaterial
     transparent: true,
     depthWrite: false,
     side: THREE.BackSide,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     uniforms: {
       uTime: { value: 0 },
       uColor: { value: new THREE.Color(colorHex) },
       uFade: { value: 1.0 },
+      uIntensity: { value: 0.65 },
     },
     vertexShader: `
       varying vec3 vNormalW;
@@ -389,16 +408,18 @@ export function createStarCoronaMaterial(colorHex: number): THREE.ShaderMaterial
       uniform float uTime;
       uniform vec3 uColor;
       uniform float uFade;
+      uniform float uIntensity;
       varying vec3 vNormalW;
       varying vec3 vViewDir;
       varying vec3 vLocal;
       void main() {
         float rim = clamp(dot(normalize(-vNormalW), normalize(vViewDir)), 0.0, 1.0);
-        float glow = pow(1.0 - rim, 2.6);
-        float flare = 0.78 + 0.22 * sin(atan(vLocal.z, vLocal.x) * 8.0 - uTime * 3.5)
-                           * cos(vLocal.y * 5.0 + uTime * 2.2);
-        vec3 col = uColor * glow * flare * 2.0;
-        float alpha = clamp(glow * flare * 0.85 * uFade, 0.0, 0.9);
+        float glow = pow(1.0 - rim, 2.4);
+        float flare = 0.8 + 0.2 * sin(atan(vLocal.z, vLocal.x) * 8.0 - uTime * 3.5)
+                          * cos(vLocal.y * 5.0 + uTime * 2.2);
+        // Capped corona intensity (0.45 mobile / 0.65 desktop) with NormalBlending so stars never blind the screen
+        vec3 col = uColor * (0.55 + glow * flare * uIntensity);
+        float alpha = clamp(glow * flare * 0.55 * uFade, 0.0, 0.52);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -413,10 +434,11 @@ export function createAccretionDiskMaterial(): THREE.ShaderMaterial {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     uniforms: {
       uTime: { value: 0 },
       uFade: { value: 1.0 },
+      uIntensity: { value: 0.30 },
     },
     vertexShader: `
       varying vec2 vUv;
@@ -428,6 +450,7 @@ export function createAccretionDiskMaterial(): THREE.ShaderMaterial {
     fragmentShader: `
       uniform float uTime;
       uniform float uFade;
+      uniform float uIntensity;
       varying vec2 vUv;
       void main() {
         vec2 p = (vUv - 0.5) * 2.0;
@@ -437,17 +460,21 @@ export function createAccretionDiskMaterial(): THREE.ShaderMaterial {
         float spiral = ang + 1.6 / max(r, 0.2) - uTime * 3.6;
 
         float band1 = pow(0.5 + 0.5 * sin(spiral * 3.0), 2.2);
-        float band2 = pow(0.5 + 0.5 * sin(spiral * 5.0 + r * 9.0 - uTime * 2.2), 3.2);
+        float band2 = pow(0.5 + 0.5 * sin(spiral * 5.0 + r * 9.0 - uTime * 2.2), 3.0);
         float ring = exp(-pow((r - 0.32) * 8.5, 2.0));
         float outerFade = 1.0 - smoothstep(0.62, 1.0, r);
-        float innerEdge = smoothstep(0.16, 0.28, r);
+        float innerEdge = smoothstep(0.16, 0.26, r);
 
-        vec3 violet = vec3(0.58, 0.18, 1.0);
-        vec3 indigo = vec3(0.24, 0.38, 1.0);
-        vec3 whiteHot = vec3(0.95, 0.88, 1.0);
+        // Rich dark-violet & indigo translucent accretion disk (no blinding white-hot flare)
+        vec3 deepIndigo = vec3(0.16, 0.14, 0.48);
+        vec3 darkViolet = vec3(0.38, 0.12, 0.72);
+        vec3 innerOrchid = vec3(0.58, 0.32, 0.88);
 
-        vec3 col = indigo * (0.4 + band1 * 0.8) + violet * (band1 * 0.9 + band2 * 0.7) + whiteHot * (ring * 1.45 + band2 * 0.45);
-        float alpha = clamp((band1 * 0.65 + band2 * 0.45 + ring * 0.95) * outerFade * innerEdge * uFade, 0.0, 0.95);
+        vec3 col = deepIndigo * (0.45 + band1 * 0.45)
+                 + darkViolet * (band1 * 0.55 + band2 * 0.40)
+                 + innerOrchid * ring * (0.45 + uIntensity);
+        col *= (0.72 + uIntensity * 0.65);
+        float alpha = clamp((band1 * 0.45 + band2 * 0.30 + ring * 0.65) * outerFade * innerEdge * uFade, 0.0, 0.55);
         gl_FragColor = vec4(col, alpha);
       }
     `,

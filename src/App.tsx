@@ -659,6 +659,17 @@ export default function App() {
   const [submittedScore, setSubmittedScore] = useState<number | null>(null);
   const [submitFailed, setSubmitFailed] = useState(false);
   const prevPhaseRef = useRef<GamePhase>(GamePhase.MENU);
+  const [isCompactHud, setIsCompactHud] = useState<boolean>(() =>
+    typeof window !== 'undefined' && (window.innerHeight <= 540 || window.innerWidth <= 950),
+  );
+
+  useEffect(() => {
+    const updateViewport = () => {
+      setIsCompactHud(window.innerHeight <= 540 || window.innerWidth <= 950);
+    };
+    window.addEventListener('resize', updateViewport);
+    return () => window.removeEventListener('resize', updateViewport);
+  }, []);
 
   const loadLeaderboard = async () => {
     setLbStatus('loading');
@@ -766,412 +777,663 @@ export default function App() {
         </div>
       )}
 
-      {/* Active Gameplay HUD — compact clamp() sizing for < 10% height on mobile */}
+      {/* Transient Evolution / Wave / Boss Banner — higher (top 22%), smaller (14px), unobstructed */}
+      {hud.phase !== GamePhase.MENU && hud.bannerAlpha > 0.02 && (
+        <div
+          className="pointer-events-none fixed top-[22%] left-1/2 -translate-x-1/2 z-[25] font-bold tracking-[0.18em] uppercase text-center whitespace-nowrap"
+          style={{
+            fontFamily: 'var(--font-display)',
+            fontSize: isCompactHud ? '14px' : 'clamp(14px, 2vw, 18px)',
+            color: hud.bannerColor,
+            opacity: hud.bannerAlpha,
+            textShadow: `0 0 12px ${hud.bannerColor}88`,
+          }}
+        >
+          {hud.bannerText}
+        </div>
+      )}
+
+      {/* Active Gameplay HUD — ultra-compact single strip (< 15% height) on mobile landscape */}
       {hud.phase !== GamePhase.MENU && (
-        <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2 md:p-4">
-          {/* Top Bar */}
-          <div className="flex items-start justify-between gap-2 md:gap-4 w-full">
-            {/* Top-Left: Hull Integrity + Form Selector (Desktop) + Co-Op Teammate Status */}
-            <div className="pointer-events-auto flex flex-col gap-1.5 min-w-0">
-              <div className="pp-hud-panel rounded-md px-2 py-1 md:px-3 md:py-1.5 flex items-center gap-2">
-                <span className="text-[clamp(9px,1.9vw,11px)] font-semibold tracking-wider text-slate-300 uppercase">
-                  {isCoop ? (hud.netRole === NetRole.CLIENT ? 'P2' : 'P1') : 'HULL'}
-                </span>
-                <div
-                  className="flex items-center gap-1"
-                  role="meter"
-                  aria-label="Hull Integrity"
-                  aria-valuenow={hud.hp}
-                  aria-valuemin={0}
-                  aria-valuemax={hud.maxHp}
-                >
-                  {Array.from({ length: hud.maxHp }).map((_, i) => {
-                    const active = i < hud.hp;
-                    const color =
-                      hud.localDowned
+        <div
+          className={
+            isCompactHud
+              ? 'pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-1'
+              : 'pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2 md:p-4'
+          }
+        >
+          {isCompactHud ? (
+            /* ===== COMPACT SINGLE-STRIP TOP HUD (MOBILE LANDSCAPE / SHORT VIEWPORTS) ===== */
+            <div className="flex flex-col items-center w-full gap-1">
+              <div
+                className="pointer-events-auto flex items-center justify-between w-full rounded-md bg-[#06060C]/55 backdrop-blur-sm border border-white/10"
+                style={{ padding: '4px 8px', gap: '6px', fontSize: 'clamp(9px, 1.4vw, 12px)' }}
+              >
+                {/* Left: Compact HULL blocks (8px tall) + small active shape badge */}
+                <div className="flex items-center gap-1.5 min-w-0 shrink-0">
+                  <span className="font-mono font-bold tracking-wider text-slate-300 text-[9px] uppercase">
+                    {isCoop ? (hud.netRole === NetRole.CLIENT ? 'P2' : 'P1') : 'HULL'}
+                  </span>
+                  <div
+                    className="flex items-center gap-0.5"
+                    role="meter"
+                    aria-label="Hull Integrity"
+                    aria-valuenow={hud.hp}
+                    aria-valuemin={0}
+                    aria-valuemax={hud.maxHp}
+                  >
+                    {Array.from({ length: hud.maxHp }).map((_, i) => {
+                      const active = i < hud.hp;
+                      const color = hud.localDowned
                         ? '#FF2A4B'
                         : hud.hp <= 1
                           ? '#FF2A4B'
                           : hud.hp === 2
                             ? '#FFB800'
                             : '#00F0FF';
-                    return (
-                      <div
-                        key={i}
-                        className="h-2.5 md:h-3.5 w-3.5 md:w-5 rounded-[2px] border transition-colors duration-150"
-                        style={{
-                          borderColor: active ? color : 'rgba(255,255,255,0.16)',
-                          backgroundColor: active ? color : 'rgba(255,255,255,0.05)',
-                          boxShadow: active ? `0 0 8px ${color}66` : 'none',
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-                {hud.localDowned && (
-                  <span className="text-[10px] font-mono font-bold text-rose-400">
-                    {hud.localReviveTimer.toFixed(1)}s
-                  </span>
-                )}
-              </div>
-
-              {/* Absorb Shield & Overcharge Capacitor Mini-Pips */}
-              {(hud.absorbShield > 0 || hud.upgradeStacks.overcharge_capacitor > 0) && (
-                <div className="flex items-center gap-1.5 flex-wrap">
+                      return (
+                        <div
+                          key={i}
+                          className="h-[8px] w-2.5 rounded-[1px]"
+                          style={{
+                            backgroundColor: active ? color : 'rgba(255,255,255,0.12)',
+                            boxShadow: active ? `0 0 5px ${color}55` : 'none',
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                  <div
+                    className="flex items-center gap-1 px-1 py-[1px] rounded border border-white/10 bg-black/35 shrink-0"
+                    style={{ borderColor: `${currentMeta.colorCss}55` }}
+                  >
+                    <ShapeIcon type={hud.form} size={11} />
+                    <span
+                      className="font-mono font-bold text-[9px] tracking-wider hidden xs:inline sm:inline"
+                      style={{ color: isOverdrive ? '#FFE066' : currentMeta.colorCss }}
+                    >
+                      {isOverdrive ? 'OCT' : currentMeta.name}
+                    </span>
+                  </div>
                   {hud.absorbShield > 0 && (
-                    <div
-                      className="pp-hud-panel rounded-md px-2 py-0.5 flex items-center gap-1.5 text-[9px] font-mono"
+                    <span className="font-mono text-[8px] font-bold text-cyan-300 tabular-nums">
+                      S{Math.round(hud.absorbShield)}%
+                    </span>
+                  )}
+                  {hud.localDowned && (
+                    <span className="font-mono text-[9px] font-bold text-rose-400">
+                      {hud.localReviveTimer.toFixed(1)}s
+                    </span>
+                  )}
+                </div>
+
+                {/* Center: Combined Synthesis + Wave Strip in one ultra-compact container */}
+                <div
+                  className="flex-1 max-w-[240px] min-w-[105px] rounded bg-black/35 border border-white/10"
+                  style={{ padding: '3px 8px' }}
+                >
+                  <div className="flex items-center justify-between text-[9px] font-mono font-bold leading-none mb-[2px]">
+                    <span
+                      className="truncate"
                       style={{
-                        borderColor: hud.absorbShield >= 100 ? 'rgba(0,240,255,0.85)' : 'rgba(0,240,255,0.3)',
+                        color: isOverdrive ? '#FFE066' : isPentagon ? '#00F0FF' : '#e2e8f0',
                       }}
                     >
-                      <span className={hud.absorbShield >= 100 ? 'text-cyan-200 font-bold' : 'text-cyan-300/80'}>
-                        {hud.absorbShield >= 100 ? 'SHIELD READY' : 'SHIELD'}
-                      </span>
-                      <div className="w-12 h-1.5 rounded-full bg-white/10 overflow-hidden">
-                        <div
-                          className="h-full bg-cyan-300 transition-[width] duration-150"
-                          style={{ width: `${Math.min(100, hud.absorbShield)}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
-                  {hud.upgradeStacks.overcharge_capacitor > 0 && (
-                    <div className="pp-hud-panel rounded-md px-2 py-0.5 text-[9px] font-mono font-bold text-pink-300 border-pink-400/40 tabular-nums">
-                      CAP {hud.capacitorCharge}/10
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Teammate Mini Status / Host Waiting Code */}
-              {isCoop && hud.peerConnected && (
-                <div className="pp-hud-panel rounded-md px-2 py-0.5 md:px-2.5 md:py-1 flex items-center gap-2 text-[clamp(9px,1.8vw,11px)] font-mono">
-                  <span className="text-cyan-200 font-semibold">
-                    {hud.netRole === NetRole.CLIENT ? 'P1' : 'P2'}
-                  </span>
-                  {hud.remoteDowned ? (
-                    <span className="text-rose-400 font-bold">
-                      DOWN · {hud.remoteReviveTimer.toFixed(1)}s
-                    </span>
-                  ) : (
-                    <span className="text-slate-300 tabular-nums">
-                      HP {hud.remoteHp}/{hud.remoteMaxHp}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {hud.netRole === NetRole.HOST && !hud.peerConnected && hud.roomCode && (
-                <button
-                  type="button"
-                  onClick={handleCopyCode}
-                  className="pp-hud-panel rounded-md px-2 py-1 flex items-center gap-1.5 text-[10px] font-mono text-cyan-300 cursor-pointer hover:border-cyan-400/60"
-                >
-                  <Users className="w-3 h-3" />
-                  <span>{hud.roomCode}</span>
-                  {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                </button>
-              )}
-
-              {/* Desktop Direct Form Selector (Hidden on compact touch screens to free arena view) */}
-              {!hud.touchUi && (
-                <div className="hidden md:flex items-center gap-1.5">
-                  {[ShapeType.TRIANGLE, ShapeType.SQUARE, ShapeType.CIRCLE].map((type) => {
-                    const meta = FORM_META[type];
-                    const active = hud.evolution !== EvolutionState.OCTAGON && hud.form === type;
-                    return (
-                      <button
-                        key={type}
-                        type="button"
-                        onClick={() => gameRef.current?.selectForm(type)}
-                        className="flex items-center gap-1.5 rounded-md px-2.5 py-1 border text-left transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
-                        style={{
-                          backgroundColor: active ? `${meta.colorCss}22` : 'rgba(8,9,18,0.78)',
-                          borderColor: active ? meta.colorCss : 'rgba(255,255,255,0.12)',
-                          boxShadow: active ? `0 0 12px ${meta.colorCss}38` : 'none',
-                        }}
-                      >
-                        <ShapeIcon type={type} size={16} />
-                        <span
-                          className="text-[11px] font-semibold tracking-wider"
-                          style={{ color: active ? meta.colorCss : '#cbd5e1' }}
-                        >
-                          [{meta.key}] {meta.name}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Top-Center: Synthesis Evolution Bar */}
-            <div className="flex flex-col items-center gap-1 flex-1 max-w-[180px] sm:max-w-[260px] md:max-w-[340px]">
-              <div className="pp-hud-panel w-full rounded-md px-2 py-1 md:px-3 md:py-1.5">
-                <div className="flex items-center justify-between text-[clamp(8.5px,1.7vw,11px)] font-semibold tracking-wider mb-1">
-                  <span
-                    className="truncate"
-                    style={{
-                      color: isOverdrive
-                        ? '#FFE066'
-                        : isPentagon
-                          ? '#00F0FF'
-                          : '#e2e8f0',
-                    }}
-                  >
-                    {isOverdrive
-                      ? `OVERDRIVE ${hud.overdriveTimer.toFixed(1)}s`
-                      : isCoop
-                        ? 'TEAM SYNTHESIS'
+                      {isOverdrive
+                        ? `DRIVE ${hud.overdriveTimer.toFixed(1)}s`
                         : isPentagon
                           ? 'PENTAGON'
-                          : 'SYNTHESIS'}
-                  </span>
-                  <span className="font-mono tabular-nums text-slate-300 ml-1">
-                    {Math.round(hud.synthesis)}%
-                  </span>
-                </div>
-
-                <div className="relative flex items-center gap-0.5 md:gap-1 h-2 md:h-2.5">
-                  {Array.from({ length: synthSegments }).map((_, i) => {
-                    const filled = i < filledSegments;
-                    const segColor = isOverdrive
-                      ? '#FFE066'
-                      : i >= synthSegments / 2
-                        ? '#FFB800'
-                        : '#00F0FF';
-                    return (
+                          : 'SYNTH'}
+                    </span>
+                    <span className="tabular-nums text-slate-200 ml-1">
+                      {Math.round(hud.synthesis)}%
+                    </span>
+                  </div>
+                  <div className="w-full h-[5px] bg-white/10 rounded-[1px] overflow-hidden mb-[2px]">
+                    <div
+                      className="h-full transition-[width] duration-100"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, hud.synthesis))}%`,
+                        backgroundColor: isOverdrive
+                          ? '#FFE066'
+                          : hud.synthesis >= 50
+                            ? '#FFB800'
+                            : '#00F0FF',
+                      }}
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5 leading-none">
+                    <span className="text-[8px] font-mono text-slate-300 tabular-nums shrink-0">
+                      W{hud.wave} • {Math.round(hud.waveProgress * 100)}%
+                    </span>
+                    <div className="flex-1 h-[2px] bg-white/10 rounded-full overflow-hidden">
                       <div
-                        key={i}
-                        className="h-full flex-1 rounded-[1px]"
+                        className="h-full transition-[width] duration-150"
                         style={{
-                          backgroundColor: filled ? segColor : 'rgba(255,255,255,0.08)',
+                          width: `${Math.max(0, Math.min(100, hud.waveProgress * 100))}%`,
+                          background: 'linear-gradient(90deg, #00F0FF 0%, #FFB800 60%, #FF007A 100%)',
                         }}
                       />
-                    );
-                  })}
-                  <div
-                    className="absolute top-[-2px] bottom-[-2px] w-[1.5px] bg-white/80"
-                    style={{ left: '50%' }}
-                    aria-hidden="true"
-                  />
+                    </div>
+                  </div>
                 </div>
-              </div>
 
-              {/* Wave Progress Bar */}
-              <div className="pp-hud-panel w-full rounded-md px-2 py-0.5 md:px-2.5 md:py-1">
-                <div className="flex items-center justify-between text-[8px] md:text-[9px] font-mono tracking-widest text-slate-300 mb-0.5">
-                  <span>WAVE {hud.wave}</span>
-                  <span className="tabular-nums text-cyan-300">
-                    {Math.round(hud.waveProgress * 100)}%
-                  </span>
-                </div>
-                <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className="h-full transition-[width] duration-150"
-                    style={{
-                      width: `${Math.max(0, Math.min(100, hud.waveProgress * 100))}%`,
-                      background: 'linear-gradient(90deg, #00F0FF 0%, #FFB800 60%, #FF007A 100%)',
+                {/* Right: Compact Score + 24x24 Icon Buttons (all blur on click for clean Spacebar Dash!) */}
+                <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex flex-col items-end leading-none mr-1">
+                    <span className="font-mono font-bold text-white tabular-nums text-[11px]">
+                      {hud.score.toLocaleString()}
+                    </span>
+                    <span className="font-mono text-[8px] text-cyan-300 tabular-nums">
+                      x{hud.multiplier}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      gameRef.current?.toggleAutoAim();
                     }}
-                  />
+                    className="w-6 h-6 rounded flex items-center justify-center border bg-black/40 cursor-pointer shrink-0"
+                    style={{
+                      color: hud.autoAim ? '#00F0FF' : '#FF77C8',
+                      borderColor: hud.autoAim ? 'rgba(0,240,255,0.5)' : 'rgba(255,0,122,0.5)',
+                    }}
+                    aria-label="Toggle Auto-Aim"
+                    title="Auto-Aim"
+                  >
+                    <Target className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      gameRef.current?.toggleTouchUi();
+                    }}
+                    className="w-6 h-6 rounded flex items-center justify-center border bg-black/40 cursor-pointer shrink-0"
+                    style={{
+                      color: hud.touchUi ? '#00F0FF' : '#94a3b8',
+                      borderColor: hud.touchUi ? 'rgba(0,240,255,0.5)' : 'rgba(255,255,255,0.16)',
+                    }}
+                    aria-label="Toggle Touch Controls"
+                    title="Touch Controls"
+                  >
+                    <Smartphone className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      gameRef.current?.toggleAutoFire();
+                    }}
+                    className="w-6 h-6 rounded flex items-center justify-center border bg-black/40 cursor-pointer shrink-0"
+                    style={{
+                      color: hud.autoFire ? '#00F0FF' : '#94a3b8',
+                      borderColor: hud.autoFire ? 'rgba(0,240,255,0.45)' : 'rgba(255,255,255,0.16)',
+                    }}
+                    aria-label="Toggle Auto-Fire"
+                    title="Auto-Fire (F)"
+                  >
+                    <Crosshair className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      gameRef.current?.toggleMute();
+                    }}
+                    className="w-6 h-6 rounded flex items-center justify-center border border-white/16 bg-black/40 text-slate-200 cursor-pointer shrink-0"
+                    aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
+                  >
+                    {hud.muted ? <VolumeX className="w-3 h-3 text-rose-400" /> : <Volume2 className="w-3 h-3" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      gameRef.current?.togglePause();
+                    }}
+                    className="w-6 h-6 rounded flex items-center justify-center border border-white/16 bg-black/40 text-slate-200 cursor-pointer shrink-0"
+                    aria-label="Pause"
+                  >
+                    {hud.phase === GamePhase.PAUSED ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+                  </button>
                 </div>
               </div>
 
-              {/* 24-Boss Integrity Bar (Module Pips + Core Reactor) */}
+              {/* Slim, Borderless, Non-Blocking Boss Health Bar right under top-center strip */}
               {hud.boss.active && (() => {
                 const isRing = hud.boss.kind === BossKind.RING_DREADNOUGHT;
                 const aliveMods = hud.boss.modulesHp.filter((h) => h > 0).length;
                 const totalMods = hud.boss.modulesHp.length;
-                const corePct = Math.round(
-                  Math.max(0, Math.min(100, (hud.boss.coreHp / Math.max(1, hud.boss.coreMax)) * 100)),
-                );
+                const corePct = Math.max(0, Math.min(100, (hud.boss.coreHp / Math.max(1, hud.boss.coreMax)) * 100));
                 const accent = hud.boss.accentCss || (isRing ? '#FFB800' : '#FF007A');
-                const labelColor = hud.boss.accentCss || (isRing ? '#FFE066' : '#FF77C8');
-                const modLabel =
-                  totalMods >= 8
-                    ? 'TURRETS'
-                    : isRing
-                      ? 'MODULES'
-                      : 'SHIELD GENS';
+                const modShort = totalMods >= 8 ? 'TUR' : 'GENS';
                 return (
                   <div
-                    className="pp-hud-panel w-full rounded-md px-2.5 py-1.5 shadow-lg"
-                    style={{
-                      borderColor: `${accent}99`,
-                      boxShadow: `0 0 18px ${accent}33`,
-                    }}
+                    className="pointer-events-none w-full max-w-[300px] px-2 py-[2px] rounded"
+                    style={{ backgroundColor: 'rgba(6, 6, 12, 0.35)' }}
                   >
-                    <div className="flex items-center justify-between gap-2 text-[9px] md:text-[10px] font-bold tracking-[0.14em] mb-1">
-                      <span className="truncate uppercase" style={{ color: labelColor, fontFamily: 'var(--font-display)' }}>
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase leading-tight tracking-wider mb-[2px]">
+                      <span className="truncate" style={{ color: accent, fontFamily: 'var(--font-display)' }}>
                         {hud.boss.name}
                       </span>
                       <span
-                        className="font-mono text-[8px] md:text-[9px] shrink-0 tabular-nums px-1.5 py-[1px] rounded-[2px] border"
-                        style={{
-                          color: aliveMods > 0 ? labelColor : '#FF4455',
-                          borderColor: aliveMods > 0 ? `${accent}66` : 'rgba(255,68,85,0.65)',
-                          backgroundColor: aliveMods > 0 ? `${accent}18` : 'rgba(255,68,85,0.16)',
-                        }}
+                        className="font-mono text-[9px] tabular-nums shrink-0"
+                        style={{ color: aliveMods > 0 ? accent : '#FF4455' }}
                       >
-                        {`${modLabel} ${aliveMods}/${totalMods}`}
+                        {totalMods > 0 ? `${modShort} ${aliveMods}/${totalMods}` : `${Math.round(corePct)}%`}
                       </span>
                     </div>
-                    {totalMods > 0 && (
-                      <div
-                        className="grid gap-1 h-1.5 mb-1.5"
-                        style={{
-                          gridTemplateColumns: `repeat(${totalMods}, minmax(0, 1fr))`,
-                        }}
-                      >
-                        {hud.boss.modulesHp.map((mHp, idx) => {
-                          const pct = Math.max(
-                            0,
-                            Math.min(100, (mHp / Math.max(1, hud.boss.modulesMax)) * 100),
-                          );
-                          const pipColor =
-                            idx % 3 === 0 ? accent : idx % 3 === 1 ? '#00F0FF' : '#FF007A';
-                          return (
-                            <div
-                              key={idx}
-                              className="bg-white/10 rounded-[1px] overflow-hidden border border-white/10"
-                            >
-                              <div
-                                className="h-full transition-all duration-100"
-                                style={{
-                                  width: `${pct}%`,
-                                  backgroundColor: pipColor,
-                                }}
-                              />
-                            </div>
-                          );
-                        })}
+                    <div className="w-full h-[5px] bg-white/12 rounded-[1px] overflow-hidden flex gap-[1px]">
+                      {totalMods > 0 && (
+                        <div className="flex gap-[1px] h-full" style={{ width: '42%' }}>
+                          {hud.boss.modulesHp.map((mHp, idx) => {
+                            const pct = Math.max(0, Math.min(100, (mHp / Math.max(1, hud.boss.modulesMax)) * 100));
+                            const pipColor = idx % 3 === 0 ? accent : idx % 3 === 1 ? '#00F0FF' : '#FF007A';
+                            return (
+                              <div key={idx} className="flex-1 h-full bg-white/10">
+                                <div className="h-full" style={{ width: `${pct}%`, backgroundColor: pipColor }} />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <div className="flex-1 h-full bg-white/10">
+                        <div
+                          className="h-full transition-all duration-100"
+                          style={{
+                            width: `${corePct}%`,
+                            background: `linear-gradient(90deg, ${accent} 0%, #FFE066 70%, #FFFFFF 100%)`,
+                          }}
+                        />
                       </div>
-                    )}
-                    <div className="flex items-center justify-between text-[7.5px] md:text-[8.5px] font-mono tracking-wider text-slate-300/90 mb-0.5">
-                      <span style={{ color: aliveMods > 0 ? '#94A3B8' : '#FFE066' }}>
-                        {aliveMods > 0 ? 'CORE ARMORED (-55% DMG)' : 'CORE EXPOSED!'}
-                      </span>
-                      <span className="tabular-nums font-semibold text-white">{corePct}%</span>
-                    </div>
-                    <div className="w-full h-2 bg-white/10 rounded-[2px] overflow-hidden border border-white/10">
-                      <div
-                        className="h-full transition-all duration-100"
-                        style={{
-                          width: `${corePct}%`,
-                          background: `linear-gradient(90deg, ${accent} 0%, #FFE066 65%, #FFFFFF 100%)`,
-                        }}
-                      />
                     </div>
                   </div>
                 );
               })()}
-
-              {/* Transient Evolution / Wave / Boss Banner */}
-              {hud.bannerAlpha > 0.02 && (
-                <div
-                  className="text-[clamp(10px,2.4vw,15px)] font-bold tracking-[0.18em] uppercase text-center mt-0.5 whitespace-nowrap"
-                  style={{
-                    fontFamily: 'var(--font-display)',
-                    color: hud.bannerColor,
-                    opacity: hud.bannerAlpha,
-                    textShadow: `0 0 14px ${hud.bannerColor}88`,
-                  }}
-                >
-                  {hud.bannerText}
-                </div>
-              )}
             </div>
-
-            {/* Top-Right: Score, Multiplier, Wave, Compact Utility Buttons */}
-            <div className="pointer-events-auto flex flex-col items-end gap-1.5 shrink-0">
-              <div className="pp-hud-panel rounded-md px-2 py-1 md:px-3 md:py-1.5 flex items-center gap-2 md:gap-3">
-                <div className="flex flex-col items-end leading-none">
-                  <span className="text-[clamp(12px,2.4vw,19px)] font-bold font-mono tabular-nums text-white">
-                    {hud.score.toLocaleString()}
+          ) : (
+            /* ===== FULL DESKTOP TOP BAR ===== */
+            <div className="flex items-start justify-between gap-2 md:gap-4 w-full">
+              {/* Top-Left: Hull Integrity + Form Selector (Desktop) + Co-Op Teammate Status */}
+              <div className="pointer-events-auto flex flex-col gap-1.5 min-w-0">
+                <div className="pp-hud-panel rounded-md px-2 py-1 md:px-3 md:py-1.5 flex items-center gap-2">
+                  <span className="text-[clamp(9px,1.9vw,11px)] font-semibold tracking-wider text-slate-300 uppercase">
+                    {isCoop ? (hud.netRole === NetRole.CLIENT ? 'P2' : 'P1') : 'HULL'}
                   </span>
-                  <span className="text-[clamp(8px,1.5vw,10px)] font-mono text-slate-400">
-                    W{hud.wave} · <span className="text-cyan-300">x{hud.multiplier}</span>
-                  </span>
+                  <div
+                    className="flex items-center gap-1"
+                    role="meter"
+                    aria-label="Hull Integrity"
+                    aria-valuenow={hud.hp}
+                    aria-valuemin={0}
+                    aria-valuemax={hud.maxHp}
+                  >
+                    {Array.from({ length: hud.maxHp }).map((_, i) => {
+                      const active = i < hud.hp;
+                      const color = hud.localDowned
+                        ? '#FF2A4B'
+                        : hud.hp <= 1
+                          ? '#FF2A4B'
+                          : hud.hp === 2
+                            ? '#FFB800'
+                            : '#00F0FF';
+                      return (
+                        <div
+                          key={i}
+                          className="h-2.5 md:h-3.5 w-3.5 md:w-5 rounded-[2px] border transition-colors duration-150"
+                          style={{
+                            borderColor: active ? color : 'rgba(255,255,255,0.16)',
+                            backgroundColor: active ? color : 'rgba(255,255,255,0.05)',
+                            boxShadow: active ? `0 0 8px ${color}66` : 'none',
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                  {hud.localDowned && (
+                    <span className="text-[10px] font-mono font-bold text-rose-400">
+                      {hud.localReviveTimer.toFixed(1)}s
+                    </span>
+                  )}
                 </div>
+
+                {/* Absorb Shield & Overcharge Capacitor Mini-Pips */}
+                {(hud.absorbShield > 0 || hud.upgradeStacks.overcharge_capacitor > 0) && (
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {hud.absorbShield > 0 && (
+                      <div
+                        className="pp-hud-panel rounded-md px-2 py-0.5 flex items-center gap-1.5 text-[9px] font-mono"
+                        style={{
+                          borderColor: hud.absorbShield >= 100 ? 'rgba(0,240,255,0.85)' : 'rgba(0,240,255,0.3)',
+                        }}
+                      >
+                        <span className={hud.absorbShield >= 100 ? 'text-cyan-200 font-bold' : 'text-cyan-300/80'}>
+                          {hud.absorbShield >= 100 ? 'SHIELD READY' : 'SHIELD'}
+                        </span>
+                        <div className="w-12 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full bg-cyan-300 transition-[width] duration-150"
+                            style={{ width: `${Math.min(100, hud.absorbShield)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {hud.upgradeStacks.overcharge_capacitor > 0 && (
+                      <div className="pp-hud-panel rounded-md px-2 py-0.5 text-[9px] font-mono font-bold text-pink-300 border-pink-400/40 tabular-nums">
+                        CAP {hud.capacitorCharge}/10
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Teammate Mini Status / Host Waiting Code */}
+                {isCoop && hud.peerConnected && (
+                  <div className="pp-hud-panel rounded-md px-2 py-0.5 md:px-2.5 md:py-1 flex items-center gap-2 text-[clamp(9px,1.8vw,11px)] font-mono">
+                    <span className="text-cyan-200 font-semibold">
+                      {hud.netRole === NetRole.CLIENT ? 'P1' : 'P2'}
+                    </span>
+                    {hud.remoteDowned ? (
+                      <span className="text-rose-400 font-bold">
+                        DOWN · {hud.remoteReviveTimer.toFixed(1)}s
+                      </span>
+                    ) : (
+                      <span className="text-slate-300 tabular-nums">
+                        HP {hud.remoteHp}/{hud.remoteMaxHp}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {hud.netRole === NetRole.HOST && !hud.peerConnected && hud.roomCode && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      handleCopyCode();
+                    }}
+                    className="pp-hud-panel rounded-md px-2 py-1 flex items-center gap-1.5 text-[10px] font-mono text-cyan-300 cursor-pointer hover:border-cyan-400/60"
+                  >
+                    <Users className="w-3 h-3" />
+                    <span>{hud.roomCode}</span>
+                    {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                  </button>
+                )}
+
+                {/* Desktop Direct Form Selector */}
+                {!hud.touchUi && (
+                  <div className="hidden md:flex items-center gap-1.5">
+                    {[ShapeType.TRIANGLE, ShapeType.SQUARE, ShapeType.CIRCLE].map((type) => {
+                      const meta = FORM_META[type];
+                      const active = hud.evolution !== EvolutionState.OCTAGON && hud.form === type;
+                      return (
+                        <button
+                          key={type}
+                          type="button"
+                          onClick={(e) => {
+                            e.currentTarget.blur();
+                            gameRef.current?.selectForm(type);
+                          }}
+                          className="flex items-center gap-1.5 rounded-md px-2.5 py-1 border text-left transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
+                          style={{
+                            backgroundColor: active ? `${meta.colorCss}22` : 'rgba(8,9,18,0.78)',
+                            borderColor: active ? meta.colorCss : 'rgba(255,255,255,0.12)',
+                            boxShadow: active ? `0 0 12px ${meta.colorCss}38` : 'none',
+                          }}
+                        >
+                          <ShapeIcon type={type} size={16} />
+                          <span
+                            className="text-[11px] font-semibold tracking-wider"
+                            style={{ color: active ? meta.colorCss : '#cbd5e1' }}
+                          >
+                            [{meta.key}] {meta.name}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
-              {/* Live Near-Miss Graze Combo Readout */}
-              {hud.grazeCombo > 0 && (
-                <div className="pp-hud-panel rounded-md px-2 py-0.5 border-white/35 flex flex-col items-end min-w-[78px]">
-                  <span className="text-[9px] md:text-[10px] font-mono font-bold tracking-wider text-white tabular-nums">
-                    GRAZE x{hud.grazeCombo}
-                  </span>
-                  <div className="w-full h-0.5 bg-white/15 rounded-full overflow-hidden mt-0.5">
+              {/* Top-Center: Synthesis Evolution Bar + Wave Progress + Boss Integrity */}
+              <div className="flex flex-col items-center gap-1 flex-1 max-w-[340px]">
+                <div className="pp-hud-panel w-full rounded-md px-3 py-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-semibold tracking-wider mb-1">
+                    <span
+                      className="truncate"
+                      style={{
+                        color: isOverdrive ? '#FFE066' : isPentagon ? '#00F0FF' : '#e2e8f0',
+                      }}
+                    >
+                      {isOverdrive
+                        ? `OVERDRIVE ${hud.overdriveTimer.toFixed(1)}s`
+                        : isCoop
+                          ? 'TEAM SYNTHESIS'
+                          : isPentagon
+                            ? 'PENTAGON'
+                            : 'SYNTHESIS'}
+                    </span>
+                    <span className="font-mono tabular-nums text-slate-300 ml-1">
+                      {Math.round(hud.synthesis)}%
+                    </span>
+                  </div>
+
+                  <div className="relative flex items-center gap-1 h-2.5">
+                    {Array.from({ length: synthSegments }).map((_, i) => {
+                      const filled = i < filledSegments;
+                      const segColor = isOverdrive
+                        ? '#FFE066'
+                        : i >= synthSegments / 2
+                          ? '#FFB800'
+                          : '#00F0FF';
+                      return (
+                        <div
+                          key={i}
+                          className="h-full flex-1 rounded-[1px]"
+                          style={{
+                            backgroundColor: filled ? segColor : 'rgba(255,255,255,0.08)',
+                          }}
+                        />
+                      );
+                    })}
                     <div
-                      className="h-full bg-white"
-                      style={{ width: `${Math.max(0, Math.min(100, hud.grazeComboProgress * 100))}%` }}
+                      className="absolute top-[-2px] bottom-[-2px] w-[1.5px] bg-white/80"
+                      style={{ left: '50%' }}
+                      aria-hidden="true"
                     />
                   </div>
                 </div>
-              )}
 
-              <div className="flex items-center gap-1 flex-wrap justify-end">
-                <button
-                  type="button"
-                  onClick={() => gameRef.current?.toggleAutoAim()}
-                  className="pp-hud-panel rounded-md px-2 py-1 text-[9px] md:text-[10px] font-mono font-bold flex items-center gap-1 cursor-pointer hover:border-white/35 whitespace-nowrap"
-                  style={{
-                    color: hud.autoAim ? '#00F0FF' : '#FF77C8',
-                    borderColor: hud.autoAim ? 'rgba(0,240,255,0.55)' : 'rgba(255,0,122,0.55)',
-                  }}
-                  aria-label="Toggle Auto-Aim"
-                  title="Auto-Aim On/Off"
-                >
-                  <Target className="w-3 h-3" />
-                  <span>AUTO-AIM: {hud.autoAim ? 'ON' : 'OFF'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => gameRef.current?.toggleTouchUi()}
-                  className="pp-hud-panel rounded-md p-1 md:px-2 md:py-1 text-[10px] font-mono flex items-center gap-1 cursor-pointer hover:border-white/35"
-                  style={{
-                    color: hud.touchUi ? '#00F0FF' : '#94a3b8',
-                    borderColor: hud.touchUi ? 'rgba(0,240,255,0.45)' : undefined,
-                  }}
-                  aria-label="Toggle Touch Controls"
-                  title="Toggle Touch UI"
-                >
-                  <Smartphone className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">TOUCH</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => gameRef.current?.toggleAutoFire()}
-                  className="pp-hud-panel rounded-md p-1 md:px-2 md:py-1 text-[10px] font-mono flex items-center gap-1 cursor-pointer hover:border-white/35"
-                  style={{
-                    color: hud.autoFire ? '#00F0FF' : '#94a3b8',
-                  }}
-                  aria-label="Toggle Auto-Fire"
-                  title="Auto-Fire (F)"
-                >
-                  <Crosshair className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">{hud.autoFire ? 'AUTO' : 'MAN'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => gameRef.current?.toggleMute()}
-                  className="pp-hud-panel rounded-md p-1 text-slate-200 cursor-pointer hover:border-white/35"
-                  aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
-                >
-                  {hud.muted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => gameRef.current?.togglePause()}
-                  className="pp-hud-panel rounded-md p-1 text-slate-200 cursor-pointer hover:border-white/35"
-                  aria-label="Pause"
-                >
-                  {hud.phase === GamePhase.PAUSED ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-                </button>
+                <div className="pp-hud-panel w-full rounded-md px-2.5 py-1">
+                  <div className="flex items-center justify-between text-[9px] font-mono tracking-widest text-slate-300 mb-0.5">
+                    <span>WAVE {hud.wave}</span>
+                    <span className="tabular-nums text-cyan-300">
+                      {Math.round(hud.waveProgress * 100)}%
+                    </span>
+                  </div>
+                  <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
+                    <div
+                      className="h-full transition-[width] duration-150"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, hud.waveProgress * 100))}%`,
+                        background: 'linear-gradient(90deg, #00F0FF 0%, #FFB800 60%, #FF007A 100%)',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {hud.boss.active && (() => {
+                  const isRing = hud.boss.kind === BossKind.RING_DREADNOUGHT;
+                  const aliveMods = hud.boss.modulesHp.filter((h) => h > 0).length;
+                  const totalMods = hud.boss.modulesHp.length;
+                  const corePct = Math.round(
+                    Math.max(0, Math.min(100, (hud.boss.coreHp / Math.max(1, hud.boss.coreMax)) * 100)),
+                  );
+                  const accent = hud.boss.accentCss || (isRing ? '#FFB800' : '#FF007A');
+                  const labelColor = hud.boss.accentCss || (isRing ? '#FFE066' : '#FF77C8');
+                  const modLabel = totalMods >= 8 ? 'TURRETS' : isRing ? 'MODULES' : 'SHIELD GENS';
+                  return (
+                    <div
+                      className="pp-hud-panel w-full rounded-md px-2.5 py-1.5 shadow-lg"
+                      style={{
+                        borderColor: `${accent}99`,
+                        boxShadow: `0 0 18px ${accent}33`,
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-bold tracking-[0.14em] mb-1">
+                        <span className="truncate uppercase" style={{ color: labelColor, fontFamily: 'var(--font-display)' }}>
+                          {hud.boss.name}
+                        </span>
+                        <span
+                          className="font-mono text-[9px] shrink-0 tabular-nums px-1.5 py-[1px] rounded-[2px] border"
+                          style={{
+                            color: aliveMods > 0 ? labelColor : '#FF4455',
+                            borderColor: aliveMods > 0 ? `${accent}66` : 'rgba(255,68,85,0.65)',
+                            backgroundColor: aliveMods > 0 ? `${accent}18` : 'rgba(255,68,85,0.16)',
+                          }}
+                        >
+                          {`${modLabel} ${aliveMods}/${totalMods}`}
+                        </span>
+                      </div>
+                      {totalMods > 0 && (
+                        <div
+                          className="grid gap-1 h-1.5 mb-1.5"
+                          style={{ gridTemplateColumns: `repeat(${totalMods}, minmax(0, 1fr))` }}
+                        >
+                          {hud.boss.modulesHp.map((mHp, idx) => {
+                            const pct = Math.max(0, Math.min(100, (mHp / Math.max(1, hud.boss.modulesMax)) * 100));
+                            const pipColor = idx % 3 === 0 ? accent : idx % 3 === 1 ? '#00F0FF' : '#FF007A';
+                            return (
+                              <div key={idx} className="bg-white/10 rounded-[1px] overflow-hidden border border-white/10">
+                                <div className="h-full transition-all duration-100" style={{ width: `${pct}%`, backgroundColor: pipColor }} />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between text-[8.5px] font-mono tracking-wider text-slate-300/90 mb-0.5">
+                        <span style={{ color: aliveMods > 0 ? '#94A3B8' : '#FFE066' }}>
+                          {aliveMods > 0 ? 'CORE ARMORED (-55% DMG)' : 'CORE EXPOSED!'}
+                        </span>
+                        <span className="tabular-nums font-semibold text-white">{corePct}%</span>
+                      </div>
+                      <div className="w-full h-2 bg-white/10 rounded-[2px] overflow-hidden border border-white/10">
+                        <div
+                          className="h-full transition-all duration-100"
+                          style={{
+                            width: `${corePct}%`,
+                            background: `linear-gradient(90deg, ${accent} 0%, #FFE066 65%, #FFFFFF 100%)`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Top-Right: Score, Multiplier, Wave, Utility Buttons */}
+              <div className="pointer-events-auto flex flex-col items-end gap-1.5 shrink-0">
+                <div className="pp-hud-panel rounded-md px-3 py-1.5 flex items-center gap-3">
+                  <div className="flex flex-col items-end leading-none">
+                    <span className="text-[19px] font-bold font-mono tabular-nums text-white">
+                      {hud.score.toLocaleString()}
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      W{hud.wave} · <span className="text-cyan-300">x{hud.multiplier}</span>
+                    </span>
+                  </div>
+                </div>
+
+                {hud.grazeCombo > 0 && (
+                  <div className="pp-hud-panel rounded-md px-2 py-0.5 border-white/35 flex flex-col items-end min-w-[78px]">
+                    <span className="text-[10px] font-mono font-bold tracking-wider text-white tabular-nums">
+                      GRAZE x{hud.grazeCombo}
+                    </span>
+                    <div className="w-full h-0.5 bg-white/15 rounded-full overflow-hidden mt-0.5">
+                      <div
+                        className="h-full bg-white"
+                        style={{ width: `${Math.max(0, Math.min(100, hud.grazeComboProgress * 100))}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1 flex-wrap justify-end">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      gameRef.current?.toggleAutoAim();
+                    }}
+                    className="pp-hud-panel rounded-md px-2 py-1 text-[10px] font-mono font-bold flex items-center gap-1 cursor-pointer hover:border-white/35 whitespace-nowrap"
+                    style={{
+                      color: hud.autoAim ? '#00F0FF' : '#FF77C8',
+                      borderColor: hud.autoAim ? 'rgba(0,240,255,0.55)' : 'rgba(255,0,122,0.55)',
+                    }}
+                    aria-label="Toggle Auto-Aim"
+                    title="Auto-Aim On/Off"
+                  >
+                    <Target className="w-3 h-3" />
+                    <span>AUTO-AIM: {hud.autoAim ? 'ON' : 'OFF'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      gameRef.current?.toggleTouchUi();
+                    }}
+                    className="pp-hud-panel rounded-md px-2 py-1 text-[10px] font-mono flex items-center gap-1 cursor-pointer hover:border-white/35"
+                    style={{
+                      color: hud.touchUi ? '#00F0FF' : '#94a3b8',
+                      borderColor: hud.touchUi ? 'rgba(0,240,255,0.45)' : undefined,
+                    }}
+                    aria-label="Toggle Touch Controls"
+                    title="Toggle Touch UI"
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>TOUCH</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      gameRef.current?.toggleAutoFire();
+                    }}
+                    className="pp-hud-panel rounded-md px-2 py-1 text-[10px] font-mono flex items-center gap-1 cursor-pointer hover:border-white/35"
+                    style={{ color: hud.autoFire ? '#00F0FF' : '#94a3b8' }}
+                    aria-label="Toggle Auto-Fire"
+                    title="Auto-Fire (F)"
+                  >
+                    <Crosshair className="w-3.5 h-3.5" />
+                    <span>{hud.autoFire ? 'AUTO' : 'MAN'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      gameRef.current?.toggleMute();
+                    }}
+                    className="pp-hud-panel rounded-md p-1 text-slate-200 cursor-pointer hover:border-white/35"
+                    aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
+                  >
+                    {hud.muted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      gameRef.current?.togglePause();
+                    }}
+                    className="pp-hud-panel rounded-md p-1 text-slate-200 cursor-pointer hover:border-white/35"
+                    aria-label="Pause"
+                  >
+                    {hud.phase === GamePhase.PAUSED ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           {/* Bottom Area: Dual-Thumb D-Pad + Aim Joystick + Shape/Dash Cluster OR Minimal Desktop Legend */}
           {hud.touchUi && hud.phase === GamePhase.PLAYING ? (
@@ -1501,13 +1763,35 @@ export default function App() {
         </div>
       )}
 
-      {/* Compact Active Upgrade Build Strip during Gameplay */}
+      {/* Active Upgrade Badges: tucked left above D-Pad (9px, 0.7 opacity) on compact/mobile screens; bottom-center on desktop */}
       {hud.phase === GamePhase.PLAYING && !hud.upgradeOpen && (
         (() => {
           const owned = UPGRADE_CATALOG.filter((u) => (hud.upgradeStacks[u.id] || 0) > 0);
           if (owned.length === 0) return null;
+          if (isCompactHud) {
+            return (
+              <div
+                className={`pointer-events-none fixed left-2 z-[18] flex flex-wrap gap-1 max-w-[165px] opacity-70 ${
+                  hud.touchUi ? 'bottom-[148px]' : 'bottom-2'
+                }`}
+              >
+                {owned.map((u) => (
+                  <div
+                    key={u.id}
+                    className="px-1.5 py-[1px] rounded bg-black/55 border text-[9px] font-mono font-bold tracking-wide tabular-nums leading-tight"
+                    style={{
+                      borderColor: `${u.accentCss}55`,
+                      color: u.accentCss,
+                    }}
+                  >
+                    {u.shortTag} ×{hud.upgradeStacks[u.id]}
+                  </div>
+                ))}
+              </div>
+            );
+          }
           return (
-            <div className="pointer-events-none fixed bottom-2 left-1/2 -translate-x-1/2 z-[18] hidden sm:flex items-center gap-1.5 flex-wrap justify-center max-w-[70vw]">
+            <div className="pointer-events-none fixed bottom-2 left-1/2 -translate-x-1/2 z-[18] flex items-center gap-1.5 flex-wrap justify-center max-w-[70vw]">
               {owned.map((u) => (
                 <div
                   key={u.id}
@@ -1662,7 +1946,7 @@ export default function App() {
               WAVE {hud.wave} · SCORE {hud.score.toLocaleString()}
             </p>
 
-            <div className="mb-5 text-left">
+            <div className="mb-4 text-left">
               <div className="flex items-center justify-between text-xs font-mono text-slate-300 mb-1.5">
                 <span>AUDIO VOLUME</span>
                 <span className="tabular-nums">{Math.round(hud.volume * 100)}%</span>
@@ -1681,6 +1965,29 @@ export default function App() {
                 className="w-full accent-cyan-400 cursor-pointer"
               />
             </div>
+
+            {(() => {
+              const owned = UPGRADE_CATALOG.filter((u) => (hud.upgradeStacks[u.id] || 0) > 0);
+              if (owned.length === 0) return null;
+              return (
+                <div className="mb-4 text-left">
+                  <div className="text-[10px] font-mono tracking-widest text-slate-400 mb-1.5">
+                    INSTALLED MODULES ({owned.length})
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                    {owned.map((u) => (
+                      <span
+                        key={u.id}
+                        className="px-2 py-0.5 rounded bg-black/55 border text-[10px] font-mono font-bold tabular-nums"
+                        style={{ borderColor: `${u.accentCss}55`, color: u.accentCss }}
+                      >
+                        {u.shortTag} ×{hud.upgradeStacks[u.id]}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="flex flex-col gap-2">
               <button

@@ -20,6 +20,8 @@ export interface ClientInputPacket {
   fi: boolean; // firing
   d: boolean; // dashing
   r: boolean; // request revive / touch ping
+  aa?: boolean; // autoAim
+  af?: boolean; // autoFire
 }
 
 export interface NetEnemySnap {
@@ -42,6 +44,9 @@ export interface NetBulletSnap {
   b: boolean; // fromBoss
   w: boolean; // isShockwave
   r: number; // radius
+  o?: 0 | 1 | 2; // ownerId: 0=enemy, 1=host, 2=client
+  rf?: boolean; // isReflected
+  fl?: boolean; // isFlak
 }
 
 export interface NetShardSnap {
@@ -121,6 +126,18 @@ export interface HostStatePacket {
   sh: NetShardSnap[];
   hz: NetHazardSnap[];
   bo: NetBossSnap | null;
+  // PVP Deathmatch sync
+  md?: 'campaign' | 'pvp';
+  pvpLob?: boolean;
+  pvpD?: 60 | 120;
+  pvpT?: number;
+  p1K?: number;
+  p2K?: number;
+  p1Iv?: number;
+  p2Iv?: number;
+  p2Sy?: number;
+  pvpW?: 'p1' | 'p2' | 'draw' | null;
+  pvpDone?: boolean;
 }
 
 export interface EventPacket {
@@ -133,13 +150,22 @@ export interface EventPacket {
     | 'sfx_evo'
     | 'upgrade_offer'
     | 'upgrade_pick'
-    | 'upgrade_resume';
+    | 'upgrade_resume'
+    | 'pvp_config'
+    | 'pvp_start'
+    | 'pvp_rematch'
+    | 'pvp_hit'
+    | 'wreckage';
   x?: number;
   z?: number;
   c?: number;
   v?: number;
   cards?: UpgradeId[];
   upgradeId?: UpgradeId;
+  mode?: 'campaign' | 'pvp';
+  dur?: 60 | 120;
+  cnt?: number;
+  sc?: number;
 }
 
 export type NetPacket = ClientInputPacket | HostStatePacket | EventPacket;
@@ -250,7 +276,7 @@ export class NetworkManager {
       peer.on('open', () => {
         if (this.peer !== peer) return;
         const conn = peer.connect(`${PEER_PREFIX}${code}`, {
-          reliable: false,
+          reliable: true,
           serialization: 'json',
         });
         this.attachConnection(conn);

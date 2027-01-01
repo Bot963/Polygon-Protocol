@@ -814,7 +814,7 @@ export class Player {
               colorType: ShapeType.SQUARE,
               damage: 18,
               radius: 0.45,
-              life: 0.48,
+              life: 0.62,
               pierce: false,
               isFlak: true,
             });
@@ -892,12 +892,15 @@ export class RemotePlayer {
   public reviveTimer = 0;
   public readonly reviveMax = 8.0;
   public firing = false;
+  public autoAim = true;
+  public autoFire = true;
   public dashing = false;
   public beamActive = false;
   public fireBoostTimer = 0;
   public dashCooldown = 0;
   public shootCooldown = 0;
   public invulnTimer = 0;
+  public synthesis = 0;
   public visualScale = 1.0;
 
   private readonly triangleBuilt: ReturnType<typeof buildTriangleShip>;
@@ -976,16 +979,15 @@ export class RemotePlayer {
   }
 
   public updateVisual(dt: number, time: number, particles: ParticleSystem): void {
+    this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+    this.fireBoostTimer = Math.max(0, this.fireBoostTimer - dt);
+    this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+    this.shootCooldown = Math.max(0, this.shootCooldown - dt);
     if (!this.root.visible) return;
     const damp = 1 - Math.exp(-18 * dt);
     this.x += (this.targetX - this.x) * damp;
     this.z += (this.targetZ - this.z) * damp;
     this.aimAngle = this.targetAim;
-
-    this.invulnTimer = Math.max(0, this.invulnTimer - dt);
-    this.fireBoostTimer = Math.max(0, this.fireBoostTimer - dt);
-    this.dashCooldown = Math.max(0, this.dashCooldown - dt);
-    this.shootCooldown = Math.max(0, this.shootCooldown - dt);
 
     this.root.position.set(this.x, 0.76 + Math.sin(time * 4 + 1.2) * 0.06, this.z);
     this.root.rotation.y = this.aimAngle;

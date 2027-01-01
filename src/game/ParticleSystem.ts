@@ -72,6 +72,39 @@ interface ScorchDecal {
   maxLife: number;
 }
 
+export interface DebrisGravityWell {
+  x: number;
+  z: number;
+  pullRadius: number;
+  coreRadius: number;
+  isBlackHole: boolean;
+}
+
+interface WreckageData {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  ex: number;
+  ey: number;
+  ez: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  sx: number;
+  sy: number;
+  sz: number;
+  life: number;
+  maxLife: number;
+  hullColorHex: number;
+  sparkTimer: number;
+}
+
+const MAX_WRECKAGE = 144;
+
 /**
  * Instanced zero-allocation particle & debris system:
  * - 3 InstancedMesh batches for shards & metallic armor chunks (100 + 100 + 60)
@@ -91,6 +124,7 @@ export class ParticleSystem {
   private readonly rings: RingData[] = [];
   private readonly trails: TrailData[] = [];
   private readonly ghosts: GhostData[] = [];
+  private readonly wreckages: WreckageData[] = [];
   private readonly scorches: ScorchDecal[] = [];
 
   private readonly instTetra: THREE.InstancedMesh;
@@ -99,6 +133,8 @@ export class ParticleSystem {
   private readonly instRings: THREE.InstancedMesh;
   private readonly instTrails: THREE.InstancedMesh;
   private readonly instGhosts: THREE.InstancedMesh;
+  private readonly instWreckHull: THREE.InstancedMesh;
+  private readonly instWreckEdge: THREE.InstancedMesh;
 
   private readonly geoTetra: THREE.BufferGeometry;
   private readonly geoOcta: THREE.BufferGeometry;
@@ -106,11 +142,14 @@ export class ParticleSystem {
   private readonly geoRing: THREE.BufferGeometry;
   private readonly geoTrail: THREE.BufferGeometry;
   private readonly geoGhost: THREE.BufferGeometry;
+  private readonly geoWreckage: THREE.BufferGeometry;
   private readonly geoScorch: THREE.BufferGeometry;
 
   private readonly matGlowAdditive: THREE.MeshBasicMaterial;
   private readonly matArmor: THREE.MeshStandardMaterial;
   private readonly matGhost: THREE.MeshBasicMaterial;
+  private readonly matWreckHull: THREE.MeshStandardMaterial;
+  private readonly matWreckEdge: THREE.MeshBasicMaterial;
 
   private scorchTexture: THREE.Texture | null = null;
   private nextScorchIdx = 0;
@@ -123,6 +162,7 @@ export class ParticleSystem {
     this.geoRing.rotateX(Math.PI / 2);
     this.geoTrail = new THREE.OctahedronGeometry(0.2, 0);
     this.geoGhost = new THREE.IcosahedronGeometry(0.75, 0);
+    this.geoWreckage = new THREE.DodecahedronGeometry(0.42, 0);
     this.geoScorch = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
     // HDR Additive BasicMaterial: scaling instanceColor by (1 - p) yields smooth fade-to-black in bloom!
@@ -151,12 +191,30 @@ export class ParticleSystem {
       toneMapped: false,
     });
 
+    this.matWreckHull = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.44,
+      metalness: 0.48,
+    });
+
+    this.matWreckEdge = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+
     this.instTetra = this.makeInstanced(this.geoTetra, this.matGlowAdditive, 100);
     this.instOcta = this.makeInstanced(this.geoOcta, this.matGlowAdditive, 100);
     this.instArmor = this.makeInstanced(this.geoArmor, this.matArmor, 60);
     this.instRings = this.makeInstanced(this.geoRing, this.matGlowAdditive, 36);
     this.instTrails = this.makeInstanced(this.geoTrail, this.matGlowAdditive, 160);
     this.instGhosts = this.makeInstanced(this.geoGhost, this.matGhost, 16);
+    this.instWreckHull = this.makeInstanced(this.geoWreckage, this.matWreckHull, MAX_WRECKAGE);
+    this.instWreckEdge = this.makeInstanced(this.geoWreckage, this.matWreckEdge, MAX_WRECKAGE);
 
     for (let i = 0; i < 100; i++) this.tetraShards.push(this.createEmptyShard());
     for (let i = 0; i < 100; i++) this.octaShards.push(this.createEmptyShard());
@@ -198,6 +256,30 @@ export class ParticleSystem {
         life: 0,
         maxLife: 0.32,
         colorHex: 0xff007a,
+      });
+    }
+    for (let i = 0; i < MAX_WRECKAGE; i++) {
+      this.wreckages.push({
+        active: false,
+        x: 0,
+        y: 0,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        ex: 0,
+        ey: 0,
+        ez: 0,
+        rx: 0,
+        ry: 0,
+        rz: 0,
+        sx: 1,
+        sy: 0.45,
+        sz: 1,
+        life: 0,
+        maxLife: 3.0,
+        hullColorHex: 0x3f3f46,
+        sparkTimer: 0,
       });
     }
 
@@ -390,6 +472,51 @@ export class ParticleSystem {
     }
   }
 
+  /**
+   * Spawns 6–12 tumbling angular 3D hull wreckage chunks with glowing molten-orange fractured edges
+   * that cool over 2.5–3.5 seconds, emit disintegration sparks, scale down to 0, and react to gravity wells.
+   */
+  public spawnWreckage(
+    x: number,
+    y: number,
+    z: number,
+    hullColorHex: number,
+    count = 8,
+    speed = 7.5,
+    scale = 1.0,
+  ): void {
+    let spawned = 0;
+    for (let i = 0; i < this.wreckages.length && spawned < count; i++) {
+      const w = this.wreckages[i];
+      if (w.active) continue;
+      w.active = true;
+      w.life = 0;
+      w.maxLife = 2.5 + Math.random() * 1.0; // 2.5–3.5s cooling & disintegration
+      const angle = (spawned / Math.max(1, count)) * Math.PI * 2 + (Math.random() - 0.5) * 0.65;
+      const spd = speed * (0.45 + Math.random() * 0.85);
+      w.x = x + Math.cos(angle) * (0.25 + Math.random() * 0.35);
+      w.y = Math.max(0.45, y + (Math.random() - 0.5) * 0.4);
+      w.z = z + Math.sin(angle) * (0.25 + Math.random() * 0.35);
+      w.vx = Math.cos(angle) * spd;
+      w.vy = (Math.random() - 0.2) * 2.2;
+      w.vz = Math.sin(angle) * spd;
+      w.ex = Math.random() * Math.PI * 2;
+      w.ey = Math.random() * Math.PI * 2;
+      w.ez = Math.random() * Math.PI * 2;
+      w.rx = (Math.random() - 0.5) * 8.5;
+      w.ry = (Math.random() - 0.5) * 8.5;
+      w.rz = (Math.random() - 0.5) * 8.5;
+      // Non-uniform angular hull plate proportions
+      const plateBase = scale * (0.7 + Math.random() * 0.65);
+      w.sx = plateBase * (0.85 + Math.random() * 0.75);
+      w.sy = plateBase * (0.28 + Math.random() * 0.32);
+      w.sz = plateBase * (0.75 + Math.random() * 0.7);
+      w.hullColorHex = hullColorHex;
+      w.sparkTimer = 0.08 + Math.random() * 0.22;
+      spawned++;
+    }
+  }
+
   private updateShardBatch(
     pool: ShardData[],
     inst: THREE.InstancedMesh,
@@ -448,7 +575,7 @@ export class ParticleSystem {
     }
   }
 
-  public update(dt: number): void {
+  public update(dt: number, gravityWells?: readonly DebrisGravityWell[]): void {
     this.updateShardBatch(this.tetraShards, this.instTetra, dt, false);
     this.updateShardBatch(this.octaShards, this.instOcta, dt, false);
     this.updateShardBatch(this.armorShards, this.instArmor, dt, true);
@@ -543,6 +670,115 @@ export class ParticleSystem {
       if (this.instGhosts.instanceColor) this.instGhosts.instanceColor.needsUpdate = true;
     }
 
+    // Disintegrating 3D Hull Wreckage Debris (cooling molten-orange edges + gravity well reaction)
+    let wIdx = 0;
+    const wellCount = gravityWells ? gravityWells.length : 0;
+    const drag = Math.pow(0.58, dt);
+    for (let i = 0; i < this.wreckages.length; i++) {
+      const w = this.wreckages[i];
+      if (!w.active) continue;
+      w.life += dt;
+      if (w.life >= w.maxLife) {
+        this.spawnTrail(w.x, w.y, w.z, 0xff7a1a, 0.52, 0.24);
+        w.active = false;
+        continue;
+      }
+
+      // React to Black Holes & Big Stars (continuous gravity pull + core vaporization)
+      let vaporized = false;
+      if (wellCount > 0 && gravityWells) {
+        for (let gi = 0; gi < wellCount; gi++) {
+          const well = gravityWells[gi];
+          const gx = well.x - w.x;
+          const gz = well.z - w.z;
+          const dSq = gx * gx + gz * gz;
+          if (dSq <= well.coreRadius * well.coreRadius) {
+            this.spawnTrail(w.x, w.y, w.z, well.isBlackHole ? 0xb46cff : 0xffaa33, 1.05, 0.28);
+            this.spawnBurst(w.x, w.y, w.z, well.isBlackHole ? 0x8b2cff : 0xff7722, 4, 7, 0.45);
+            w.active = false;
+            vaporized = true;
+            break;
+          }
+          if (dSq < well.pullRadius * well.pullRadius && dSq > 0.04) {
+            const dist = Math.sqrt(dSq);
+            const depth = Math.max(
+              0,
+              Math.min(1, (well.pullRadius - dist) / Math.max(0.1, well.pullRadius - well.coreRadius)),
+            );
+            const pullAccel = (well.isBlackHole ? 24.0 : 20.0) * (0.35 + 1.8 * depth * depth);
+            w.vx += (gx / dist) * pullAccel * dt;
+            w.vz += (gz / dist) * pullAccel * dt;
+            // Spin faster as it spirals toward the singularity/star core
+            w.rx += (w.rx >= 0 ? 1 : -1) * 4.5 * depth * dt;
+            w.ry += (w.ry >= 0 ? 1 : -1) * 4.5 * depth * dt;
+          }
+        }
+      }
+      if (vaporized) continue;
+
+      w.vx *= drag;
+      w.vz *= drag;
+      w.vy *= Math.pow(0.45, dt);
+      w.x += w.vx * dt;
+      w.y = Math.max(0.18, w.y + w.vy * dt);
+      w.z += w.vz * dt;
+      w.ex += w.rx * dt;
+      w.ey += w.ry * dt;
+      w.ez += w.rz * dt;
+
+      const p = w.life / w.maxLife;
+      // Smoothly scale down to 0 over the final 40% while dissolving into tiny sparks
+      const shrink = p < 0.6 ? 1.0 : Math.max(0, 1.0 - (p - 0.6) / 0.4);
+      const easeShrink = shrink * shrink;
+
+      w.sparkTimer -= dt;
+      if (w.sparkTimer <= 0) {
+        w.sparkTimer = p > 0.55 ? 0.12 + Math.random() * 0.18 : 0.24 + Math.random() * 0.3;
+        this.spawnTrail(
+          w.x + (Math.random() - 0.5) * 0.25,
+          w.y + (Math.random() - 0.5) * 0.18,
+          w.z + (Math.random() - 0.5) * 0.25,
+          p < 0.45 ? 0xff9b26 : 0xff4512,
+          0.34 * (0.45 + shrink * 0.55),
+          0.18 + Math.random() * 0.12,
+        );
+      }
+
+      _pos.set(w.x, w.y, w.z);
+      _euler.set(w.ex, w.ey, w.ez);
+      _quat.setFromEuler(_euler);
+      _scale.set(w.sx * easeShrink, w.sy * easeShrink, w.sz * easeShrink);
+      _mat4.compose(_pos, _quat, _scale);
+      this.instWreckHull.setMatrixAt(wIdx, _mat4);
+
+      // Hull cools slightly darker as edges lose molten heat
+      const hullDim = 0.72 * (1 - p * 0.48);
+      _color.setHex(w.hullColorHex).multiplyScalar(hullDim).addScalar(0.06);
+      this.instWreckHull.setColorAt(wIdx, _color);
+
+      // Fractured edge wireframe shell glows bright molten orange -> deep ember red -> black
+      _scale.set(w.sx * easeShrink * 1.07, w.sy * easeShrink * 1.07, w.sz * easeShrink * 1.07);
+      _mat4.compose(_pos, _quat, _scale);
+      this.instWreckEdge.setMatrixAt(wIdx, _mat4);
+      const heat = Math.max(0, 1 - p * 1.08);
+      const gComp = Math.pow(heat, 1.75) * 0.55;
+      const bComp = Math.pow(heat, 3.0) * 0.12;
+      _color.setRGB(heat * 1.45, gComp * 1.45, bComp * 1.45);
+      this.instWreckEdge.setColorAt(wIdx, _color);
+
+      wIdx++;
+    }
+    this.instWreckHull.count = wIdx;
+    this.instWreckHull.visible = wIdx > 0;
+    this.instWreckEdge.count = wIdx;
+    this.instWreckEdge.visible = wIdx > 0;
+    if (wIdx > 0) {
+      this.instWreckHull.instanceMatrix.needsUpdate = true;
+      if (this.instWreckHull.instanceColor) this.instWreckHull.instanceColor.needsUpdate = true;
+      this.instWreckEdge.instanceMatrix.needsUpdate = true;
+      if (this.instWreckEdge.instanceColor) this.instWreckEdge.instanceColor.needsUpdate = true;
+    }
+
     // Floor scorch decals
     for (let i = 0; i < this.scorches.length; i++) {
       const sc = this.scorches[i];
@@ -565,6 +801,7 @@ export class ParticleSystem {
     for (let i = 0; i < this.rings.length; i++) this.rings[i].active = false;
     for (let i = 0; i < this.trails.length; i++) this.trails[i].active = false;
     for (let i = 0; i < this.ghosts.length; i++) this.ghosts[i].active = false;
+    for (let i = 0; i < this.wreckages.length; i++) this.wreckages[i].active = false;
     this.instTetra.count = 0;
     this.instTetra.visible = false;
     this.instOcta.count = 0;
@@ -577,6 +814,10 @@ export class ParticleSystem {
     this.instTrails.visible = false;
     this.instGhosts.count = 0;
     this.instGhosts.visible = false;
+    this.instWreckHull.count = 0;
+    this.instWreckHull.visible = false;
+    this.instWreckEdge.count = 0;
+    this.instWreckEdge.visible = false;
     for (let i = 0; i < this.scorches.length; i++) {
       this.scorches[i].active = false;
       this.scorches[i].mesh.visible = false;
@@ -590,10 +831,13 @@ export class ParticleSystem {
     this.geoRing.dispose();
     this.geoTrail.dispose();
     this.geoGhost.dispose();
+    this.geoWreckage.dispose();
     this.geoScorch.dispose();
     this.matGlowAdditive.dispose();
     this.matArmor.dispose();
     this.matGhost.dispose();
+    this.matWreckHull.dispose();
+    this.matWreckEdge.dispose();
     for (let i = 0; i < this.scorches.length; i++) {
       this.scorches[i].mat.dispose();
     }
@@ -603,5 +847,7 @@ export class ParticleSystem {
     this.instRings.dispose();
     this.instTrails.dispose();
     this.instGhosts.dispose();
+    this.instWreckHull.dispose();
+    this.instWreckEdge.dispose();
   }
 }

@@ -68,69 +68,69 @@ export interface BossDefinition {
     | 'apex';
 }
 
-// Rich saturated neon accent palette (zero washed-out whites)
+// Hostile-only boss accent palette (zero player cyan, amber/gold, magenta, or white)
 const NEON = {
-  CYAN: 0x00d8ff,
-  AMBER: 0xf59e0b,
-  MAGENTA: 0xec4899,
+  CRIMSON: 0xdc2626,
+  BLOOD: 0xff2a4b,
   EMERALD: 0x10b981,
-  VIOLET: 0xa855f7,
-  CRIMSON: 0xe11d48,
+  ACID: 0x39ff14,
+  PURPLE: 0x7c3aed,
+  ORCHID: 0x9333ea,
 } as const;
 
-// Dark sculpted metallic hull palettes per boss
+// Dark obsidian, deep crimson, toxic green, and royal purple hull palettes per boss
 const HULL_PALETTES: Record<BossDefinition['archetype'], { base: number; alt: number; edge: number }> = {
-  architect: { base: 0x1e293b, alt: 0x78350f, edge: NEON.CYAN },
-  leviathan: { base: 0x3b0764, alt: 0x1e293b, edge: NEON.MAGENTA },
-  gyro: { base: 0x78350f, alt: 0x1e293b, edge: NEON.AMBER },
-  trident: { base: 0x172554, alt: 0x1e293b, edge: NEON.CYAN },
-  hydra: { base: 0x3b0764, alt: 0x581c2c, edge: NEON.MAGENTA },
-  monolith: { base: 0x172554, alt: 0x78350f, edge: NEON.CYAN },
-  citadel: { base: 0x1e293b, alt: 0x78350f, edge: NEON.AMBER },
-  valkyrie: { base: 0x581c2c, alt: 0x1e293b, edge: NEON.CRIMSON },
-  solar: { base: 0x78350f, alt: 0x451a03, edge: NEON.AMBER },
-  seraph: { base: 0x1e293b, alt: 0x172554, edge: NEON.CYAN },
-  eclipse: { base: 0x2e1065, alt: 0x1e293b, edge: NEON.VIOLET },
-  juggernaut: { base: 0x1e293b, alt: 0x78350f, edge: NEON.AMBER },
-  prism: { base: 0x172554, alt: 0x3b0764, edge: NEON.CYAN },
-  starforge: { base: 0x451a03, alt: 0x1e293b, edge: NEON.AMBER },
-  scorpion: { base: 0x1e293b, alt: 0x2e1065, edge: NEON.CYAN },
-  astral: { base: 0x3b0764, alt: 0x172554, edge: NEON.MAGENTA },
-  phalanx: { base: 0x172554, alt: 0x1e293b, edge: NEON.CYAN },
-  herald: { base: 0x78350f, alt: 0x581c2c, edge: NEON.AMBER },
-  omega: { base: 0x064e3b, alt: 0x1e293b, edge: NEON.EMERALD },
-  harbinger: { base: 0x172554, alt: 0x78350f, edge: NEON.CYAN },
-  kraken: { base: 0x3b0764, alt: 0x172554, edge: NEON.VIOLET },
-  zenith: { base: 0x1e293b, alt: 0x172554, edge: NEON.CYAN },
-  catalyst: { base: 0x581c2c, alt: 0x3b0764, edge: NEON.MAGENTA },
-  apex: { base: 0x1e293b, alt: 0x78350f, edge: NEON.AMBER },
+  architect: { base: 0x18181b, alt: 0x7f1d1d, edge: NEON.BLOOD },
+  leviathan: { base: 0x2e1065, alt: 0x18181b, edge: NEON.PURPLE },
+  gyro: { base: 0x7f1d1d, alt: 0x18181b, edge: NEON.CRIMSON },
+  trident: { base: 0x18181b, alt: 0x27272a, edge: NEON.ACID },
+  hydra: { base: 0x3b0764, alt: 0x450a0a, edge: NEON.PURPLE },
+  monolith: { base: 0x27272a, alt: 0x064e3b, edge: NEON.ACID },
+  citadel: { base: 0x18181b, alt: 0x7f1d1d, edge: NEON.CRIMSON },
+  valkyrie: { base: 0x450a0a, alt: 0x18181b, edge: NEON.BLOOD },
+  solar: { base: 0x7f1d1d, alt: 0x450a0a, edge: NEON.CRIMSON },
+  seraph: { base: 0x27272a, alt: 0x2e1065, edge: NEON.PURPLE },
+  eclipse: { base: 0x2e1065, alt: 0x18181b, edge: NEON.ORCHID },
+  juggernaut: { base: 0x18181b, alt: 0x7f1d1d, edge: NEON.BLOOD },
+  prism: { base: 0x27272a, alt: 0x3b0764, edge: NEON.ACID },
+  starforge: { base: 0x450a0a, alt: 0x27272a, edge: NEON.CRIMSON },
+  scorpion: { base: 0x052e16, alt: 0x18181b, edge: NEON.ACID },
+  astral: { base: 0x3b0764, alt: 0x27272a, edge: NEON.PURPLE },
+  phalanx: { base: 0x18181b, alt: 0x064e3b, edge: NEON.EMERALD },
+  herald: { base: 0x7f1d1d, alt: 0x3b0764, edge: NEON.BLOOD },
+  omega: { base: 0x064e3b, alt: 0x18181b, edge: NEON.ACID },
+  harbinger: { base: 0x27272a, alt: 0x450a0a, edge: NEON.CRIMSON },
+  kraken: { base: 0x3b0764, alt: 0x052e16, edge: NEON.PURPLE },
+  zenith: { base: 0x18181b, alt: 0x2e1065, edge: NEON.EMERALD },
+  catalyst: { base: 0x450a0a, alt: 0x3b0764, edge: NEON.BLOOD },
+  apex: { base: 0x18181b, alt: 0x450a0a, edge: NEON.BLOOD },
 };
 
 export const BOSS_ROSTER: readonly BossDefinition[] = [
-  { id: 0, name: 'THE ARCHITECT', primaryColor: NEON.AMBER, secondaryColor: NEON.CYAN, bannerCss: '#F59E0B', attackMode: 'mandala_ring', moduleCount: 8, moduleLabel: 'TURRET DOWN!', moduleHpScale: 1.0, coreHpScale: 1.0, outerRadius: 7.0, coreRadius: 3.2, archetype: 'architect' },
-  { id: 1, name: 'ASPHODEL LEVIATHAN', primaryColor: NEON.MAGENTA, secondaryColor: NEON.CYAN, bannerCss: '#EC4899', attackMode: 'broadside', moduleCount: 4, moduleLabel: 'SHIELD GEN SHATTERED!', moduleHpScale: 1.55, coreHpScale: 1.18, outerRadius: 6.6, coreRadius: 3.4, archetype: 'leviathan' },
-  { id: 2, name: 'CHRONOS GYRO-CORE', primaryColor: NEON.AMBER, secondaryColor: NEON.CYAN, bannerCss: '#F59E0B', attackMode: 'triple_gyro', moduleCount: 6, moduleLabel: 'GIMBAL NODE SHATTERED!', moduleHpScale: 1.1, coreHpScale: 1.12, outerRadius: 6.2, coreRadius: 3.0, archetype: 'gyro' },
-  { id: 3, name: 'OBSIDIAN TRIDENT', primaryColor: NEON.CYAN, secondaryColor: NEON.VIOLET, bannerCss: '#00D8FF', attackMode: 'trident_lance', moduleCount: 3, moduleLabel: 'LANCE PRONG SEVERED!', moduleHpScale: 1.65, coreHpScale: 1.15, outerRadius: 6.4, coreRadius: 3.1, archetype: 'trident' },
-  { id: 4, name: 'NEBULA HYDRA', primaryColor: NEON.MAGENTA, secondaryColor: NEON.AMBER, bannerCss: '#EC4899', attackMode: 'hydra_arcs', moduleCount: 5, moduleLabel: 'HYDRA POD DESTROYED!', moduleHpScale: 1.2, coreHpScale: 1.1, outerRadius: 6.5, coreRadius: 3.0, archetype: 'hydra' },
-  { id: 5, name: 'HYPERION MONOLITH', primaryColor: NEON.CYAN, secondaryColor: NEON.AMBER, bannerCss: '#00D8FF', attackMode: 'monolith_prism', moduleCount: 4, moduleLabel: 'SHIELD PLATE CRACKED!', moduleHpScale: 1.45, coreHpScale: 1.2, outerRadius: 5.8, coreRadius: 2.9, archetype: 'monolith' },
-  { id: 6, name: 'VORTEX CITADEL', primaryColor: NEON.AMBER, secondaryColor: NEON.CYAN, bannerCss: '#F59E0B', attackMode: 'citadel_flak', moduleCount: 8, moduleLabel: 'SATELLITE DOWN!', moduleHpScale: 0.95, coreHpScale: 1.15, outerRadius: 7.2, coreRadius: 3.2, archetype: 'citadel' },
-  { id: 7, name: 'CRIMSON VALKYRIE', primaryColor: NEON.CRIMSON, secondaryColor: NEON.CYAN, bannerCss: '#F43F5E', attackMode: 'valkyrie_dash', moduleCount: 4, moduleLabel: 'THRUSTER WING CRIPPLED!', moduleHpScale: 1.35, coreHpScale: 1.22, outerRadius: 6.0, coreRadius: 3.0, archetype: 'valkyrie' },
-  { id: 8, name: 'SOLAR BASTION', primaryColor: NEON.AMBER, secondaryColor: NEON.MAGENTA, bannerCss: '#F59E0B', attackMode: 'solar_mortar', moduleCount: 6, moduleLabel: 'BASTION SHIELD DOWN!', moduleHpScale: 1.25, coreHpScale: 1.24, outerRadius: 6.4, coreRadius: 3.1, archetype: 'solar' },
-  { id: 9, name: 'AETHER SERAPH', primaryColor: NEON.CYAN, secondaryColor: NEON.VIOLET, bannerCss: '#00D8FF', attackMode: 'seraph_lattice', moduleCount: 6, moduleLabel: 'SERAPH WING SHATTERED!', moduleHpScale: 1.15, coreHpScale: 1.2, outerRadius: 6.8, coreRadius: 3.0, archetype: 'seraph' },
-  { id: 10, name: 'ECLIPSE SINGULARITY', primaryColor: NEON.VIOLET, secondaryColor: NEON.MAGENTA, bannerCss: '#A855F7', attackMode: 'eclipse_gravity', moduleCount: 4, moduleLabel: 'ANCHOR PYLON BROKEN!', moduleHpScale: 1.5, coreHpScale: 1.25, outerRadius: 6.3, coreRadius: 3.1, archetype: 'eclipse' },
-  { id: 11, name: 'TITAN JUGGERNAUT', primaryColor: NEON.AMBER, secondaryColor: NEON.CRIMSON, bannerCss: '#F59E0B', attackMode: 'juggernaut_ram', moduleCount: 4, moduleLabel: 'RAM PLATE BREACHED!', moduleHpScale: 1.6, coreHpScale: 1.3, outerRadius: 6.6, coreRadius: 3.3, archetype: 'juggernaut' },
-  { id: 12, name: 'PRISM SOVEREIGN', primaryColor: NEON.CYAN, secondaryColor: NEON.MAGENTA, bannerCss: '#00D8FF', attackMode: 'prism_arrays', moduleCount: 6, moduleLabel: 'PRISM SHARD BROKEN!', moduleHpScale: 1.2, coreHpScale: 1.25, outerRadius: 6.4, coreRadius: 3.1, archetype: 'prism' },
-  { id: 13, name: 'STARFORGE COLOSSUS', primaryColor: NEON.AMBER, secondaryColor: NEON.CRIMSON, bannerCss: '#FB923C', attackMode: 'foundry_molten', moduleCount: 4, moduleLabel: 'FURNACE VENTED!', moduleHpScale: 1.55, coreHpScale: 1.28, outerRadius: 6.8, coreRadius: 3.3, archetype: 'starforge' },
-  { id: 14, name: 'VOID SCORPION', primaryColor: NEON.CYAN, secondaryColor: NEON.VIOLET, bannerCss: '#00D8FF', attackMode: 'scorpion_rapid', moduleCount: 5, moduleLabel: 'CLAW TURRET SEVERED!', moduleHpScale: 1.25, coreHpScale: 1.24, outerRadius: 6.5, coreRadius: 3.0, archetype: 'scorpion' },
-  { id: 15, name: 'ASTRAL MANDALA', primaryColor: NEON.MAGENTA, secondaryColor: NEON.CYAN, bannerCss: '#EC4899', attackMode: 'astral_bloom', moduleCount: 6, moduleLabel: 'STAR NODE SHATTERED!', moduleHpScale: 1.2, coreHpScale: 1.26, outerRadius: 6.8, coreRadius: 3.1, archetype: 'astral' },
-  { id: 16, name: 'IRON PHALANX', primaryColor: NEON.CYAN, secondaryColor: NEON.AMBER, bannerCss: '#00D8FF', attackMode: 'phalanx_drones', moduleCount: 6, moduleLabel: 'SHIELD DRONE DOWN!', moduleHpScale: 1.15, coreHpScale: 1.25, outerRadius: 6.9, coreRadius: 3.0, archetype: 'phalanx' },
-  { id: 17, name: 'SUPERNOVA HERALD', primaryColor: NEON.AMBER, secondaryColor: NEON.MAGENTA, bannerCss: '#F59E0B', attackMode: 'supernova_pulse', moduleCount: 4, moduleLabel: 'CORONA NODE DOWN!', moduleHpScale: 1.55, coreHpScale: 1.32, outerRadius: 6.4, coreRadius: 3.1, archetype: 'herald' },
-  { id: 18, name: 'OMEGA NEXUS', primaryColor: NEON.EMERALD, secondaryColor: NEON.CYAN, bannerCss: '#10B981', attackMode: 'omega_cube', moduleCount: 12, moduleLabel: 'NEXUS TURRET OFFLINE!', moduleHpScale: 0.72, coreHpScale: 1.35, outerRadius: 6.4, coreRadius: 3.2, archetype: 'omega' },
-  { id: 19, name: 'CELESTIAL HARBINGER', primaryColor: NEON.CYAN, secondaryColor: NEON.AMBER, bannerCss: '#00D8FF', attackMode: 'harbinger_spawn', moduleCount: 4, moduleLabel: 'BAY PYLON DESTROYED!', moduleHpScale: 1.5, coreHpScale: 1.3, outerRadius: 6.8, coreRadius: 3.2, archetype: 'harbinger' },
-  { id: 20, name: 'ABYSSAL KRAKEN', primaryColor: NEON.VIOLET, secondaryColor: NEON.CYAN, bannerCss: '#A855F7', attackMode: 'kraken_sweep', moduleCount: 6, moduleLabel: 'WEAPON ARM SEVERED!', moduleHpScale: 1.3, coreHpScale: 1.32, outerRadius: 7.1, coreRadius: 3.1, archetype: 'kraken' },
-  { id: 21, name: 'ZENITH AEGIS', primaryColor: NEON.CYAN, secondaryColor: NEON.MAGENTA, bannerCss: '#00D8FF', attackMode: 'zenith_shield', moduleCount: 3, moduleLabel: 'CHROMATIC SHIELD DOWN!', moduleHpScale: 1.9, coreHpScale: 1.35, outerRadius: 6.4, coreRadius: 3.1, archetype: 'zenith' },
-  { id: 22, name: 'COSMIC CATALYST', primaryColor: NEON.MAGENTA, secondaryColor: NEON.AMBER, bannerCss: '#EC4899', attackMode: 'catalyst_pinwheel', moduleCount: 6, moduleLabel: 'BLADE POD SHATTERED!', moduleHpScale: 1.25, coreHpScale: 1.36, outerRadius: 6.8, coreRadius: 3.0, archetype: 'catalyst' },
-  { id: 23, name: 'PROTOCOL ZERO', primaryColor: NEON.AMBER, secondaryColor: NEON.MAGENTA, bannerCss: '#F59E0B', attackMode: 'protocol_zero', moduleCount: 8, moduleLabel: 'APEX MODULE DESTROYED!', moduleHpScale: 1.45, coreHpScale: 1.75, outerRadius: 7.8, coreRadius: 3.6, archetype: 'apex' },
+  { id: 0, name: 'THE ARCHITECT', primaryColor: NEON.BLOOD, secondaryColor: NEON.EMERALD, bannerCss: '#FF2A4B', attackMode: 'mandala_ring', moduleCount: 8, moduleLabel: 'TURRET DOWN!', moduleHpScale: 1.0, coreHpScale: 1.0, outerRadius: 7.0, coreRadius: 3.2, archetype: 'architect' },
+  { id: 1, name: 'ASPHODEL LEVIATHAN', primaryColor: NEON.PURPLE, secondaryColor: NEON.EMERALD, bannerCss: '#7C3AED', attackMode: 'broadside', moduleCount: 4, moduleLabel: 'SHIELD GEN SHATTERED!', moduleHpScale: 1.55, coreHpScale: 1.18, outerRadius: 6.6, coreRadius: 3.4, archetype: 'leviathan' },
+  { id: 2, name: 'CHRONOS GYRO-CORE', primaryColor: NEON.CRIMSON, secondaryColor: NEON.ACID, bannerCss: '#DC2626', attackMode: 'triple_gyro', moduleCount: 6, moduleLabel: 'GIMBAL NODE SHATTERED!', moduleHpScale: 1.1, coreHpScale: 1.12, outerRadius: 6.2, coreRadius: 3.0, archetype: 'gyro' },
+  { id: 3, name: 'OBSIDIAN TRIDENT', primaryColor: NEON.ACID, secondaryColor: NEON.PURPLE, bannerCss: '#39FF14', attackMode: 'trident_lance', moduleCount: 3, moduleLabel: 'LANCE PRONG SEVERED!', moduleHpScale: 1.65, coreHpScale: 1.15, outerRadius: 6.4, coreRadius: 3.1, archetype: 'trident' },
+  { id: 4, name: 'NEBULA HYDRA', primaryColor: NEON.PURPLE, secondaryColor: NEON.BLOOD, bannerCss: '#7C3AED', attackMode: 'hydra_arcs', moduleCount: 5, moduleLabel: 'HYDRA POD DESTROYED!', moduleHpScale: 1.2, coreHpScale: 1.1, outerRadius: 6.5, coreRadius: 3.0, archetype: 'hydra' },
+  { id: 5, name: 'HYPERION MONOLITH', primaryColor: NEON.EMERALD, secondaryColor: NEON.CRIMSON, bannerCss: '#10B981', attackMode: 'monolith_prism', moduleCount: 4, moduleLabel: 'SHIELD PLATE CRACKED!', moduleHpScale: 1.45, coreHpScale: 1.2, outerRadius: 5.8, coreRadius: 2.9, archetype: 'monolith' },
+  { id: 6, name: 'VORTEX CITADEL', primaryColor: NEON.CRIMSON, secondaryColor: NEON.EMERALD, bannerCss: '#DC2626', attackMode: 'citadel_flak', moduleCount: 8, moduleLabel: 'SATELLITE DOWN!', moduleHpScale: 0.95, coreHpScale: 1.15, outerRadius: 7.2, coreRadius: 3.2, archetype: 'citadel' },
+  { id: 7, name: 'CRIMSON VALKYRIE', primaryColor: NEON.BLOOD, secondaryColor: NEON.PURPLE, bannerCss: '#FF2A4B', attackMode: 'valkyrie_dash', moduleCount: 4, moduleLabel: 'THRUSTER WING CRIPPLED!', moduleHpScale: 1.35, coreHpScale: 1.22, outerRadius: 6.0, coreRadius: 3.0, archetype: 'valkyrie' },
+  { id: 8, name: 'SOLAR BASTION', primaryColor: NEON.CRIMSON, secondaryColor: NEON.PURPLE, bannerCss: '#DC2626', attackMode: 'solar_mortar', moduleCount: 6, moduleLabel: 'BASTION SHIELD DOWN!', moduleHpScale: 1.25, coreHpScale: 1.24, outerRadius: 6.4, coreRadius: 3.1, archetype: 'solar' },
+  { id: 9, name: 'AETHER SERAPH', primaryColor: NEON.PURPLE, secondaryColor: NEON.ACID, bannerCss: '#7C3AED', attackMode: 'seraph_lattice', moduleCount: 6, moduleLabel: 'SERAPH WING SHATTERED!', moduleHpScale: 1.15, coreHpScale: 1.2, outerRadius: 6.8, coreRadius: 3.0, archetype: 'seraph' },
+  { id: 10, name: 'ECLIPSE SINGULARITY', primaryColor: NEON.PURPLE, secondaryColor: NEON.BLOOD, bannerCss: '#9333EA', attackMode: 'eclipse_gravity', moduleCount: 4, moduleLabel: 'ANCHOR PYLON BROKEN!', moduleHpScale: 1.5, coreHpScale: 1.25, outerRadius: 6.3, coreRadius: 3.1, archetype: 'eclipse' },
+  { id: 11, name: 'TITAN JUGGERNAUT', primaryColor: NEON.BLOOD, secondaryColor: NEON.EMERALD, bannerCss: '#FF2A4B', attackMode: 'juggernaut_ram', moduleCount: 4, moduleLabel: 'RAM PLATE BREACHED!', moduleHpScale: 1.6, coreHpScale: 1.3, outerRadius: 6.6, coreRadius: 3.3, archetype: 'juggernaut' },
+  { id: 12, name: 'PRISM SOVEREIGN', primaryColor: NEON.ACID, secondaryColor: NEON.PURPLE, bannerCss: '#39FF14', attackMode: 'prism_arrays', moduleCount: 6, moduleLabel: 'PRISM SHARD BROKEN!', moduleHpScale: 1.2, coreHpScale: 1.25, outerRadius: 6.4, coreRadius: 3.1, archetype: 'prism' },
+  { id: 13, name: 'STARFORGE COLOSSUS', primaryColor: NEON.CRIMSON, secondaryColor: NEON.BLOOD, bannerCss: '#DC2626', attackMode: 'foundry_molten', moduleCount: 4, moduleLabel: 'FURNACE VENTED!', moduleHpScale: 1.55, coreHpScale: 1.28, outerRadius: 6.8, coreRadius: 3.3, archetype: 'starforge' },
+  { id: 14, name: 'VOID SCORPION', primaryColor: NEON.ACID, secondaryColor: NEON.PURPLE, bannerCss: '#39FF14', attackMode: 'scorpion_rapid', moduleCount: 5, moduleLabel: 'CLAW TURRET SEVERED!', moduleHpScale: 1.25, coreHpScale: 1.24, outerRadius: 6.5, coreRadius: 3.0, archetype: 'scorpion' },
+  { id: 15, name: 'ASTRAL MANDALA', primaryColor: NEON.PURPLE, secondaryColor: NEON.EMERALD, bannerCss: '#7C3AED', attackMode: 'astral_bloom', moduleCount: 6, moduleLabel: 'STAR NODE SHATTERED!', moduleHpScale: 1.2, coreHpScale: 1.26, outerRadius: 6.8, coreRadius: 3.1, archetype: 'astral' },
+  { id: 16, name: 'IRON PHALANX', primaryColor: NEON.EMERALD, secondaryColor: NEON.CRIMSON, bannerCss: '#10B981', attackMode: 'phalanx_drones', moduleCount: 6, moduleLabel: 'SHIELD DRONE DOWN!', moduleHpScale: 1.15, coreHpScale: 1.25, outerRadius: 6.9, coreRadius: 3.0, archetype: 'phalanx' },
+  { id: 17, name: 'SUPERNOVA HERALD', primaryColor: NEON.BLOOD, secondaryColor: NEON.PURPLE, bannerCss: '#FF2A4B', attackMode: 'supernova_pulse', moduleCount: 4, moduleLabel: 'CORONA NODE DOWN!', moduleHpScale: 1.55, coreHpScale: 1.32, outerRadius: 6.4, coreRadius: 3.1, archetype: 'herald' },
+  { id: 18, name: 'OMEGA NEXUS', primaryColor: NEON.ACID, secondaryColor: NEON.EMERALD, bannerCss: '#39FF14', attackMode: 'omega_cube', moduleCount: 12, moduleLabel: 'NEXUS TURRET OFFLINE!', moduleHpScale: 0.72, coreHpScale: 1.35, outerRadius: 6.4, coreRadius: 3.2, archetype: 'omega' },
+  { id: 19, name: 'CELESTIAL HARBINGER', primaryColor: NEON.CRIMSON, secondaryColor: NEON.EMERALD, bannerCss: '#DC2626', attackMode: 'harbinger_spawn', moduleCount: 4, moduleLabel: 'BAY PYLON DESTROYED!', moduleHpScale: 1.5, coreHpScale: 1.3, outerRadius: 6.8, coreRadius: 3.2, archetype: 'harbinger' },
+  { id: 20, name: 'ABYSSAL KRAKEN', primaryColor: NEON.PURPLE, secondaryColor: NEON.ACID, bannerCss: '#7C3AED', attackMode: 'kraken_sweep', moduleCount: 6, moduleLabel: 'WEAPON ARM SEVERED!', moduleHpScale: 1.3, coreHpScale: 1.32, outerRadius: 7.1, coreRadius: 3.1, archetype: 'kraken' },
+  { id: 21, name: 'ZENITH AEGIS', primaryColor: NEON.EMERALD, secondaryColor: NEON.PURPLE, bannerCss: '#10B981', attackMode: 'zenith_shield', moduleCount: 3, moduleLabel: 'CHROMATIC SHIELD DOWN!', moduleHpScale: 1.9, coreHpScale: 1.35, outerRadius: 6.4, coreRadius: 3.1, archetype: 'zenith' },
+  { id: 22, name: 'COSMIC CATALYST', primaryColor: NEON.BLOOD, secondaryColor: NEON.ACID, bannerCss: '#FF2A4B', attackMode: 'catalyst_pinwheel', moduleCount: 6, moduleLabel: 'BLADE POD SHATTERED!', moduleHpScale: 1.25, coreHpScale: 1.36, outerRadius: 6.8, coreRadius: 3.0, archetype: 'catalyst' },
+  { id: 23, name: 'PROTOCOL ZERO', primaryColor: NEON.BLOOD, secondaryColor: NEON.PURPLE, bannerCss: '#FF2A4B', attackMode: 'protocol_zero', moduleCount: 8, moduleLabel: 'APEX MODULE DESTROYED!', moduleHpScale: 1.45, coreHpScale: 1.75, outerRadius: 7.8, coreRadius: 3.6, archetype: 'apex' },
 ] as const;
 
 export interface BossRigInstance {
@@ -347,7 +347,7 @@ function makeTwinTurretPod(
   pod.scale.setScalar(scale);
 
   const hullMat = matArmor(hullColor, trimColor, 0.22);
-  const darkMat = matArmor(0x111827, trimColor, 0.2);
+  const darkMat = matArmor(0x18181b, trimColor, 0.2);
   const trimMat = matTrim(trimColor, 0.36);
   const tipMat = matCore(trimColor, 0.82);
 
@@ -519,7 +519,7 @@ export function buildBossRigById(id: number): BossRigInstance {
 
   const hullMain = matArmor(pal.base, p, 0.24);
   const hullAlt = matArmor(pal.alt, s, 0.26);
-  const hullDark = matArmor(0x0f172a, p, 0.2);
+  const hullDark = matArmor(0x18181b, p, 0.2);
   const pTrim = matTrim(p, 0.36);
   const sTrim = matTrim(s, 0.34);
 
@@ -680,7 +680,7 @@ export function buildBossRigById(id: number): BossRigInstance {
         rib.position.set(0, 0.44, 3.15);
         armPivot.add(seg1, seg2, rib);
 
-        const col = [NEON.CYAN, NEON.AMBER, NEON.MAGENTA][i % 3];
+        const col = [NEON.CRIMSON, NEON.ACID, NEON.PURPLE][i % 3];
         const { pod, head } = makeTwinTurretPod(col, pal.base, 0.94, true);
         pod.position.set(0.32, 0.34, 5.45);
         armPivot.add(pod);
@@ -769,7 +769,7 @@ export function buildBossRigById(id: number): BossRigInstance {
         spoke.rotation.y = -a + Math.PI / 2;
         satRing.add(spoke);
 
-        const { pod, head } = makeTwinTurretPod(i % 2 === 0 ? NEON.AMBER : NEON.CYAN, pal.base, 0.84, true);
+        const { pod, head } = makeTwinTurretPod(i % 2 === 0 ? NEON.CRIMSON : NEON.EMERALD, pal.base, 0.84, true);
         pod.position.set(Math.cos(a) * 6.0, 0.34, Math.sin(a) * 6.0);
         pod.rotation.y = -a + Math.PI / 2;
         satRing.add(pod);
@@ -1017,7 +1017,7 @@ export function buildBossRigById(id: number): BossRigInstance {
       // Armored prism crystal fortress with 6 turret bastions and orbiting shield plates
       const octGeo = new THREE.OctahedronGeometry(2.85, 0);
       const oct = new THREE.Mesh(octGeo, hullMain);
-      oct.add(makeEdgesOverlay(octGeo, NEON.CYAN, 0.58));
+      oct.add(makeEdgesOverlay(octGeo, NEON.ACID, 0.56));
       group.add(oct);
 
       const prismRing = makeSegmentedRing(3.45, 18, hullAlt, hullDark, pTrim, sTrim, {
@@ -1028,7 +1028,7 @@ export function buildBossRigById(id: number): BossRigInstance {
       spinFast.push(oct);
 
       const arr = new THREE.Group();
-      const colors = [NEON.CYAN, NEON.AMBER, NEON.MAGENTA];
+      const colors = [NEON.CRIMSON, NEON.ACID, NEON.PURPLE];
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         const col = colors[i % 3];
@@ -1205,7 +1205,7 @@ export function buildBossRigById(id: number): BossRigInstance {
 
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2;
-        const { pod } = makeTwinTurretPod(i % 2 === 0 ? NEON.AMBER : NEON.MAGENTA, pal.base, 0.96);
+        const { pod } = makeTwinTurretPod(i % 2 === 0 ? NEON.BLOOD : NEON.PURPLE, pal.base, 0.96);
         pod.position.set(Math.cos(a) * 5.05, 0.44, Math.sin(a) * 5.05);
         pod.rotation.y = -a + Math.PI / 2;
         group.add(pod);
@@ -1345,9 +1345,10 @@ export function buildBossRigById(id: number): BossRigInstance {
       const shGroup = new THREE.Group();
       shieldSegments = [];
       const cols: Array<{ hex: number; shape: ShapeType }> = [
-        { hex: NEON.CYAN, shape: ShapeType.TRIANGLE },
-        { hex: NEON.AMBER, shape: ShapeType.SQUARE },
-        { hex: NEON.MAGENTA, shape: ShapeType.CIRCLE },
+        // Functional chromatic shield arcs matched by player weapon colors (hull itself is strictly hostile)
+        { hex: 0x00d8ff, shape: ShapeType.TRIANGLE },
+        { hex: 0xf59e0b, shape: ShapeType.SQUARE },
+        { hex: 0xec4899, shape: ShapeType.CIRCLE },
       ];
       cols.forEach((c, i) => {
         const a0 = (i / 3) * Math.PI * 2;
@@ -1410,9 +1411,9 @@ export function buildBossRigById(id: number): BossRigInstance {
         addFins: true,
         finHeight: 0.68,
         addInnerRail: true,
-        edgeColor: NEON.AMBER,
+        edgeColor: NEON.BLOOD,
       });
-      const midSegs = makeSegmentedRing(4.85, 16, hullDark, hullMain, sTrim, matTrim(NEON.CYAN, 0.36), {
+      const midSegs = makeSegmentedRing(4.85, 16, hullDark, hullMain, sTrim, matTrim(NEON.EMERALD, 0.36), {
         blockH: 0.64,
         blockD: 0.88,
         addFins: true,
@@ -1420,7 +1421,7 @@ export function buildBossRigById(id: number): BossRigInstance {
       });
       ringOuter.add(outerSegs, midSegs);
 
-      const ringInner = makeSegmentedRing(3.18, 12, hullAlt, hullDark, matTrim(NEON.CYAN, 0.36), pTrim, {
+      const ringInner = makeSegmentedRing(3.18, 12, hullAlt, hullDark, matTrim(NEON.EMERALD, 0.36), pTrim, {
         blockH: 0.46,
         blockD: 0.56,
         tiltX: Math.PI / 3,
@@ -1431,10 +1432,10 @@ export function buildBossRigById(id: number): BossRigInstance {
 
       // Heavy armored dreadnought wings with dorsal spines & broadside cannon batteries
       [-1, 1].forEach((side) => {
-        const wing = makeLayeredPlate(5.1, 0.96, 5.4, hullMain, hullDark, matTrim(NEON.CYAN, 0.34), NEON.AMBER);
+        const wing = makeLayeredPlate(5.1, 0.96, 5.4, hullMain, hullDark, matTrim(NEON.EMERALD, 0.34), NEON.BLOOD);
         wing.position.set(side * 5.25, 0.08, -0.75);
         wing.rotation.y = side * -0.24;
-        const spine = makeLayeredPlate(1.2, 0.62, 4.4, hullAlt, hullDark, pTrim, NEON.AMBER);
+        const spine = makeLayeredPlate(1.2, 0.62, 4.4, hullAlt, hullDark, pTrim, NEON.BLOOD);
         spine.position.set(side * 0.45, 0.72, -0.2);
         wing.add(spine);
         // Broadside cannon barrels
@@ -1452,14 +1453,14 @@ export function buildBossRigById(id: number): BossRigInstance {
       const thrusters = makeThrusterBank(
         [[-5.2, 0.08, -3.7], [-3.4, 0.12, -3.85], [3.4, 0.12, -3.85], [5.2, 0.08, -3.7]],
         hullDark,
-        NEON.CYAN,
+        NEON.BLOOD,
         1.15,
       );
       group.add(thrusters.group);
       engineGlows.push(...thrusters.plumes);
 
-      // 8 triple-chromatic twin-barrel turret pods mounted on outer segmented ring
-      const colors = [NEON.CYAN, NEON.AMBER, NEON.MAGENTA];
+      // 8 triple-hostile twin-barrel turret pods mounted on outer segmented ring
+      const colors = [NEON.BLOOD, NEON.ACID, NEON.PURPLE];
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
         const { pod, head } = makeTwinTurretPod(colors[i % 3], pal.base, 0.96, true);

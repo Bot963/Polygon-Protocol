@@ -59,6 +59,7 @@ export interface PlayerFireOptions {
   isReflected?: boolean;
   isCrit?: boolean;
   isExplosiveReflect?: boolean;
+  ownerId?: 0 | 1 | 2;
 }
 
 /**
@@ -149,6 +150,7 @@ export class ProjectilePool {
     if (!p) return null;
     p.active = true;
     p.fromPlayer = true;
+    p.ownerId = opts.ownerId ?? 1;
     p.isShockwave = false;
     p.fromBoss = false;
     p.x = opts.x;
@@ -194,11 +196,18 @@ export class ProjectilePool {
     return p;
   }
 
-  public spawnCircleShockwave(x: number, z: number, damage: number, maxRadius = 5.4): Projectile | null {
+  public spawnCircleShockwave(
+    x: number,
+    z: number,
+    damage: number,
+    maxRadius = 5.4,
+    ownerId: 0 | 1 | 2 = 1,
+  ): Projectile | null {
     const p = this.acquire();
     if (!p) return null;
     p.active = true;
     p.fromPlayer = true;
+    p.ownerId = ownerId;
     p.isShockwave = true;
     p.fromBoss = false;
     p.visualKind = 'wave';
@@ -245,6 +254,7 @@ export class ProjectilePool {
     if (!p) return null;
     p.active = true;
     p.fromPlayer = false;
+    p.ownerId = 0;
     p.isShockwave = false;
     p.fromBoss = fromBoss;
     p.x = x;
@@ -377,6 +387,7 @@ export class ProjectilePool {
 export class Projectile {
   public active = false;
   public fromPlayer = true;
+  public ownerId: 0 | 1 | 2 = 0;
   public isShockwave = false;
   public fromBoss = false;
   public visualKind: ProjectileVisualKind = 'sphere';
@@ -712,13 +723,17 @@ export class Enemy {
       this.colorType = ShapeType.CIRCLE;
     }
 
-    // Zero-cost soft radial under-glow halo so every enemy pops sharply against deep space
+    // Zero-cost soft radial under-glow halo in hostile non-player colors so every enemy contrasts against player forms
     const haloColor =
       kind === EnemyKind.SPLITTER
-        ? COLORS.VIOLET
-        : kind === EnemyKind.MINI
-          ? COLORS.CYAN
-          : this.colorHex;
+        ? 0x7c3aed
+        : kind === EnemyKind.BULWARK
+          ? 0x10b981
+          : kind === EnemyKind.PULSE
+            ? 0x7c3aed
+            : kind === EnemyKind.MINI
+              ? 0xdc2626
+              : 0xff2a4b;
     const haloRadius =
       kind === EnemyKind.SPLITTER
         ? 3.4
@@ -729,7 +744,7 @@ export class Enemy {
             : kind === EnemyKind.MINI
               ? 1.5
               : 2.15;
-    const enemyHalo = createRadialHaloMesh(haloColor, haloRadius, kind === EnemyKind.SPLITTER ? 0.46 : 0.34);
+    const enemyHalo = createRadialHaloMesh(haloColor, haloRadius, kind === EnemyKind.SPLITTER ? 0.44 : 0.32);
     enemyHalo.position.y = -0.52;
     this.group.add(enemyHalo);
 

@@ -10,6 +10,7 @@ import {
   COLOR_HEX,
   EnemyKind,
   EvolutionState,
+  GameMode,
   GamePhase,
   HazardKind,
   HudState,
@@ -23,7 +24,7 @@ import {
 } from './types';
 import { AudioEngine } from './AudioEngine';
 import { ArenaFloorRig, createArenaFloor, disposeSharedGeometryAssets, setGeometryContext } from './geometry';
-import { ParticleSystem } from './ParticleSystem';
+import { DebrisGravityWell, ParticleSystem } from './ParticleSystem';
 import { ProceduralTexturePack, createCyberEnvironmentMap, createProceduralTextures } from './textures';
 import { ChromaticVignetteShader } from './shaders';
 import { Boss, Enemy, EnemyPool, Hazard, HazardPool, ProjectilePool, ShardPool, setEntityTextures } from './entities';
@@ -45,7 +46,36 @@ const _beamSource0 = { x: 0, z: 0, angle: 0 };
 const _beamSource1 = { x: 0, z: 0, angle: 0 };
 const _moveVec = { mx: 0, mz: 0 };
 const _projVec = new THREE.Vector3();
+const _debrisWells: DebrisGravityWell[] = [];
 const WAVE_DURATION = 22.0;
+const PVP_RESPAWN_DELAY = 2.5;
+const PVP_SPAWN_INVULN = 1.4;
+const PVP_SPAWN_OFFSET = 18;
+
+// Zero-allocation swept segment-to-circle distance squared (prevents fast bolts tunneling at 30 FPS)
+function distToSegmentSq(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  px: number,
+  pz: number,
+): number {
+  const abx = bx - ax;
+  const abz = bz - az;
+  const lenSq = abx * abx + abz * abz;
+  if (lenSq < 1e-6) {
+    const dx = px - ax;
+    const dz = pz - az;
+    return dx * dx + dz * dz;
+  }
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / lenSq));
+  const cx = ax + t * abx;
+  const cz = az + t * abz;
+  const dx = px - cx;
+  const dz = pz - cz;
+  return dx * dx + dz * dz;
+}
 
 interface FloatingPopup {
   active: boolean;
@@ -214,8 +244,20 @@ export class Game {
   private roomCode = '';
   private netError: string | null = null;
   private netSendTimer = 0;
+  private lastSentInputSig = '';
   private toastText = '';
   private toastTimer = 0;
+
+  // Game Mode & Online PVP Deathmatch state
+  private mode: GameMode = GameMode.CAMPAIGN;
+  private pvpInLobby = false;
+  private pvpDurationSec: 60 | 120 = 60;
+  private pvpTimeLeft = 60;
+  private pvpP1Kills = 0;
+  private pvpP2Kills = 0;
+  private pvpWinner: 'p1' | 'p2' | 'draw' | null = null;
+  private pvpMatchComplete = false;
+  private pvpRemoteBurnCooldown = 0;
 
   // Juice
   private elapsedTime = 0;
@@ -466,50 +508,79 @@ export class Game {
         this.netStatus = 'connected';
         this.netError = null;
         if (role === NetRole.HOST) {
-          this.remotePlayer.setLabel('P2');
+          this.remotePlayer.setLabel(this.mode === GameMode.PVP ? 'RIVAL' : 'P2');
           this.remotePlayer.setVisible(true);
           this.remotePlayer.hp = this.remotePlayer.maxHp;
           this.remotePlayer.downed = false;
-          this.remotePlayer.x = 3.5;
-          this.remotePlayer.z = 6;
-          this.remotePlayer.targetX = 3.5;
-          this.remotePlayer.targetZ = 6;
-          this.showToast('P2 CONNECTED — CO-OP ACTIVE', 3.0);
-          if (this.phase === GamePhase.MENU) {
-            this.startGame(true);
+          this.remotePlayer.shootCooldown = 0;
+          this.remotePlayer.fireBoostTimer = 0;
+          this.remotePlayer.dashCooldown = 0;
+          this.remotePlayer.beamActive = false;
+          this.remotePlayer.synthesis = 0;
+          this.remotePlayer.x = this.mode === GameMode.PVP ? PVP_SPAWN_OFFSET : 3.5;
+          this.remotePlayer.z = this.mode === GameMode.PVP ? 0 : 6;
+          this.remotePlayer.targetX = this.remotePlayer.x;
+          this.remotePlayer.targetZ = this.remotePlayer.z;
+          // Inform client of room mode & match duration
+          this.net.send({
+            t: 'ev',
+            kind: 'pvp_config',
+            mode: this.mode,
+            dur: this.pvpDurationSec,
+          });
+          if (this.mode === GameMode.PVP) {
+            this.pvpInLobby = true;
+            this.showToast('CHALLENGER CONNECTED — READY TO START', 3.2);
           } else {
-            this.showBanner('CO-OP LINKED · P2 JOINED', '#00F0FF', 2.4);
+            this.showToast('P2 CONNECTED — CO-OP ACTIVE', 3.0);
+            if (this.phase === GamePhase.MENU) {
+              this.startGame(true);
+            } else {
+              this.showBanner('CO-OP LINKED · P2 JOINED', '#00F0FF', 2.4);
+            }
           }
+          // Push authoritative lobby/match snapshot immediately so client syncs mode right away
+          this.broadcastHostSnapshot();
         } else if (role === NetRole.CLIENT) {
           this.remotePlayer.setLabel('P1');
           this.remotePlayer.setVisible(true);
           this.player.setLabel('P2', '#E6FFFF');
-          this.showToast('CONNECTED TO HOST', 2.5);
-          this.startClientGame();
+          this.showToast('CONNECTED TO HOST — SYNCING ROOM', 2.5);
+          // Do NOT blindly start Co-Op; wait for Host's immediate pvp_config / snapshot
         }
-        this.emitHud();
+        this.emitHud(true);
       },
       onPeerDisconnected: () => {
-        const wasCoop = this.netRole !== NetRole.SOLO;
-        const msg =
-          this.netRole === NetRole.CLIENT
+        const wasMulti = this.netRole !== NetRole.SOLO;
+        const wasPvp = this.mode === GameMode.PVP;
+        const msg = wasPvp
+          ? 'RIVAL DISCONNECTED — MATCH ENDED'
+          : this.netRole === NetRole.CLIENT
             ? 'HOST DISCONNECTED — CONTINUING SOLO'
             : 'P2 DISCONNECTED — CONTINUING SOLO';
         this.netRole = NetRole.SOLO;
         this.netStatus = 'idle';
         this.roomCode = '';
+        this.pvpInLobby = false;
+        this.pvpMatchComplete = false;
+        this.pvpWinner = null;
         this.remotePlayer.setVisible(false);
         this.player.setLabel(null);
-        if (wasCoop && this.phase === GamePhase.PLAYING) {
+        if (wasPvp) {
+          this.mode = GameMode.CAMPAIGN;
+          this.phase = GamePhase.MENU;
+          this.audio.setBeamActive(false);
+          this.seedAttractPreview();
+          this.showToast(msg, 4.0);
+        } else if (wasMulti && this.phase === GamePhase.PLAYING) {
           this.showToast(msg, 4.2);
-          // If peer drops out mid-upgrade, resume immediately once local picks (or right away if already picked)
           if (this.upgradeOpen && this.localUpgradePicked) {
             this.finishUpgradePhase();
           }
           this.waveTimer = 0;
           this.spawnTimer = 1.2;
         }
-        this.emitHud();
+        this.emitHud(true);
       },
       onPacket: (packet) => this.handleNetPacket(packet),
     });
@@ -665,23 +736,201 @@ export class Game {
 
   public hostCoopRoom(): void {
     this.audio.init();
+    this.mode = GameMode.CAMPAIGN;
+    this.pvpInLobby = false;
+    this.pvpMatchComplete = false;
+    this.pvpWinner = null;
     this.netRole = NetRole.HOST;
     this.net.hostRoom();
     this.startGame(true);
     this.showToast('HOSTING — SHARE ROOM ID WITH P2', 3.5);
   }
 
+  public hostPvpRoom(): void {
+    this.audio.init();
+    this.mode = GameMode.PVP;
+    this.pvpInLobby = true;
+    this.pvpMatchComplete = false;
+    this.pvpWinner = null;
+    this.pvpP1Kills = 0;
+    this.pvpP2Kills = 0;
+    this.pvpTimeLeft = this.pvpDurationSec;
+    this.netRole = NetRole.HOST;
+    this.phase = GamePhase.MENU;
+    this.net.hostRoom();
+    this.showToast('PVP LOBBY READY — SHARE ROOM ID', 3.2);
+    this.emitHud(true);
+  }
+
+  public setPvpDuration(sec: 60 | 120): void {
+    this.pvpDurationSec = sec;
+    this.pvpTimeLeft = sec;
+    if (this.netRole === NetRole.HOST && this.net.isConnected()) {
+      this.net.send({
+        t: 'ev',
+        kind: 'pvp_config',
+        mode: this.mode,
+        dur: sec,
+      });
+      this.broadcastHostSnapshot();
+    }
+    this.emitHud(true);
+  }
+
+  public startPvpMatch(): void {
+    if (this.netRole !== NetRole.HOST || !this.net.isConnected()) return;
+    this.audio.init();
+    this.audio.startMusic();
+    this.audio.setPaused(false);
+    this.mode = GameMode.PVP;
+    this.pvpInLobby = false;
+    this.pvpMatchComplete = false;
+    this.pvpWinner = null;
+    this.pvpP1Kills = 0;
+    this.pvpP2Kills = 0;
+    this.pvpTimeLeft = this.pvpDurationSec;
+    this.pvpRemoteBurnCooldown = 0;
+
+    this.clearEntities();
+    this.player.reset();
+    this.player.setForm(ShapeType.TRIANGLE, this.particles, this.audio, true);
+    this.player.x = -PVP_SPAWN_OFFSET;
+    this.player.z = 0;
+    this.player.aimAngle = -Math.PI / 2;
+    this.player.invulnTimer = PVP_SPAWN_INVULN;
+    this.player.setLabel('YOU', '#00F0FF');
+
+    // Start P2 in a distinct form (Amber Square) so frame-1 shots deal real damage instead of mutual absorb!
+    this.remotePlayer.hp = this.remotePlayer.maxHp;
+    this.remotePlayer.downed = false;
+    this.remotePlayer.reviveTimer = 0;
+    this.remotePlayer.invulnTimer = PVP_SPAWN_INVULN;
+    this.remotePlayer.shootCooldown = 0;
+    this.remotePlayer.fireBoostTimer = 0;
+    this.remotePlayer.dashCooldown = 0;
+    this.remotePlayer.beamActive = false;
+    this.remotePlayer.synthesis = 0;
+    this.remotePlayer.form = ShapeType.SQUARE;
+    this.remotePlayer.x = PVP_SPAWN_OFFSET;
+    this.remotePlayer.z = 0;
+    this.remotePlayer.targetX = PVP_SPAWN_OFFSET;
+    this.remotePlayer.targetZ = 0;
+    this.remotePlayer.evolution = EvolutionState.BASE;
+    this.remotePlayer.setLabel('RIVAL');
+    this.remotePlayer.setVisible(true);
+
+    this.score = 0;
+    this.multiplier = 1;
+    this.comboTimer = 0;
+    this.wave = 1;
+    this.waveTimer = 0;
+    this.hazardTimer = 2.0;
+    this.survivalTime = 0;
+    this.bulletsAbsorbed = 0;
+    this.enemiesDefeated = 0;
+    this.grazeCount = 0;
+    this.grazeCombo = 0;
+    this.grazeComboTimer = 0;
+    this.colorStreak = 0;
+    this.capacitorCharge = 0;
+    this.upgradeOpen = false;
+    this.upgradeChoices = [];
+    this.localUpgradePicked = false;
+    this.remoteUpgradePicked = false;
+    this.timeScale = 1.0;
+    this.camFollowX = this.player.x;
+    this.camFollowZ = this.player.z;
+    this.phase = GamePhase.PLAYING;
+
+    // Seed initial dynamic cosmic hazards across the PVP sector
+    this.spawnPvpHazard(true);
+    this.spawnPvpHazard(true);
+    this.spawnPvpHazard(true);
+
+    this.net.send({
+      t: 'ev',
+      kind: 'pvp_start',
+      mode: 'pvp',
+      dur: this.pvpDurationSec,
+    });
+    this.showBanner('PVP DEATHMATCH — FIGHT!', '#FF4DA6', 2.2);
+    this.floorRig.pushRipple(this.player.x, this.player.z, 1.4, COLORS.CYAN);
+    this.broadcastHostSnapshot();
+    this.emitHud(true);
+  }
+
+  private startClientPvpMatch(): void {
+    this.audio.init();
+    this.audio.startMusic();
+    this.audio.setPaused(false);
+    this.mode = GameMode.PVP;
+    this.pvpInLobby = false;
+    this.pvpMatchComplete = false;
+    this.pvpWinner = null;
+    this.pvpP1Kills = 0;
+    this.pvpP2Kills = 0;
+    this.pvpTimeLeft = this.pvpDurationSec;
+
+    this.clearEntities();
+    this.player.reset();
+    this.player.setForm(ShapeType.SQUARE, this.particles, this.audio, true);
+    this.player.x = PVP_SPAWN_OFFSET;
+    this.player.z = 0;
+    this.player.aimAngle = Math.PI / 2;
+    this.player.invulnTimer = PVP_SPAWN_INVULN;
+    this.player.setLabel('YOU', '#FFB800');
+    this.lastSentInputSig = '';
+
+    this.remotePlayer.setLabel('RIVAL');
+    this.remotePlayer.setVisible(true);
+    this.remotePlayer.form = ShapeType.TRIANGLE;
+    this.remotePlayer.shootCooldown = 0;
+    this.remotePlayer.beamActive = false;
+    this.remotePlayer.x = -PVP_SPAWN_OFFSET;
+    this.remotePlayer.z = 0;
+    this.remotePlayer.targetX = -PVP_SPAWN_OFFSET;
+    this.remotePlayer.targetZ = 0;
+    this.remotePlayer.downed = false;
+    this.remotePlayer.invulnTimer = PVP_SPAWN_INVULN;
+
+    this.upgradeOpen = false;
+    this.upgradeChoices = [];
+    this.timeScale = 1.0;
+    this.camFollowX = this.player.x;
+    this.camFollowZ = this.player.z;
+    this.phase = GamePhase.PLAYING;
+    this.showBanner('PVP DEATHMATCH — FIGHT!', '#FF4DA6', 2.2);
+    this.emitHud(true);
+  }
+
+  public rematchPvp(): void {
+    if (this.netRole === NetRole.HOST && this.net.isConnected()) {
+      this.startPvpMatch();
+    } else if (this.netRole === NetRole.CLIENT && this.net.isConnected()) {
+      this.net.send({ t: 'ev', kind: 'pvp_rematch' });
+      this.showToast('REMATCH REQUESTED...', 2.0);
+    }
+  }
+
   public joinCoopRoom(code: string): void {
     this.audio.init();
+    this.pvpInLobby = false;
+    this.pvpMatchComplete = false;
     this.net.joinRoom(code);
   }
 
   public leaveCoopRoom(): void {
     this.net.disconnect(true);
     this.netRole = NetRole.SOLO;
+    this.mode = GameMode.CAMPAIGN;
+    this.pvpInLobby = false;
+    this.pvpMatchComplete = false;
+    this.pvpWinner = null;
     this.remotePlayer.setVisible(false);
     this.player.setLabel(null);
-    this.emitHud();
+    this.phase = GamePhase.MENU;
+    this.seedAttractPreview();
+    this.emitHud(true);
   }
 
   public togglePause(): void {
@@ -700,18 +949,18 @@ export class Game {
   public toggleMute(): void {
     this.audio.init();
     this.audio.setMuted(!this.audio.isMuted());
-    this.emitHud();
+    this.emitHud(true);
   }
 
   public setVolume(vol: number): void {
     this.audio.init();
     this.audio.setVolume(vol);
-    this.emitHud();
+    this.emitHud(true);
   }
 
   public toggleAutoFire(): void {
     this.autoFire = !this.autoFire;
-    this.emitHud();
+    this.emitHud(true);
   }
 
   public toggleAutoAim(): void {
@@ -748,7 +997,7 @@ export class Game {
       this.touchActive = false;
       this.dragPointerId = null;
     }
-    this.emitHud();
+    this.emitHud(true);
   }
 
   public selectForm(form: ShapeType): void {
@@ -1196,15 +1445,93 @@ export class Game {
     if (h) this.hazards.push(h);
   }
 
+  private spawnShipWreckage(
+    x: number,
+    y: number,
+    z: number,
+    hullColorHex: number,
+    count = 8,
+    speed = 7.5,
+    scale = 1.0,
+    broadcast = true,
+  ): void {
+    this.particles.spawnWreckage(x, y, z, hullColorHex, count, speed, scale);
+    if (broadcast && this.netRole === NetRole.HOST && this.net.isConnected()) {
+      this.net.send({
+        t: 'ev',
+        kind: 'wreckage',
+        x: Number(x.toFixed(2)),
+        z: Number(z.toFixed(2)),
+        c: hullColorHex,
+        cnt: count,
+        v: speed,
+        sc: scale,
+      });
+    }
+  }
+
+  private getEnemyHullWreckColor(kind: EnemyKind): number {
+    switch (kind) {
+      case EnemyKind.DART:
+        return 0x991b1b; // Deep Crimson
+      case EnemyKind.BULWARK:
+        return 0x27272a; // Dark Obsidian Gunmetal
+      case EnemyKind.PULSE:
+        return 0x065f46; // Toxic Acid Green
+      case EnemyKind.SPLITTER:
+        return 0x5b21b6; // Deep Royal Purple
+      case EnemyKind.MINI:
+      default:
+        return 0x7f1d1d; // Dark Crimson Mini
+    }
+  }
+
+  private spawnPvpHazard(initial = false): void {
+    if (this.hazards.length >= 7) return;
+    const roll = Math.random();
+    let kind: HazardKind;
+    if (roll < 0.24) {
+      kind = HazardKind.ASTEROID;
+    } else if (roll < 0.46) {
+      kind = HazardKind.METEOR;
+    } else if (roll < 0.66) {
+      kind = HazardKind.SMALL_STAR;
+    } else if (roll < 0.84) {
+      kind = HazardKind.BLACK_HOLE;
+    } else {
+      kind = HazardKind.BIG_STAR;
+    }
+    const midX = (this.player.x + this.remotePlayer.x) * 0.5;
+    const midZ = (this.player.z + this.remotePlayer.z) * 0.5;
+    const spread = initial ? 16 : 22;
+    const fx = midX + (Math.random() - 0.5) * spread;
+    const fz = midZ + (Math.random() - 0.5) * spread;
+    const h = this.hazardPool.acquire(kind, {
+      focusX: fx,
+      focusZ: fz,
+    });
+    if (h) this.hazards.push(h);
+  }
+
   private handleEnemyDeath(enemy: Enemy): void {
     this.enemiesDefeated++;
     this.addScore(enemy.scoreValue);
     this.bumpCombo();
 
     const isElite = enemy.kind === EnemyKind.SPLITTER;
+    const hullWreckHex = this.getEnemyHullWreckColor(enemy.kind);
     this.audio.playExplosion(isElite ? 1.5 : 0.9);
     this.particles.spawnBurst(enemy.x, 0.8, enemy.z, enemy.colorHex, isElite ? 26 : 14, isElite ? 14 : 10, isElite ? 1.25 : 0.9);
     this.particles.spawnRing(enemy.x, 0.35, enemy.z, enemy.colorHex, 0.5, isElite ? 5.2 : 2.8, 0.36);
+    this.spawnShipWreckage(
+      enemy.x,
+      0.85,
+      enemy.z,
+      hullWreckHex,
+      isElite ? 12 : enemy.kind === EnemyKind.MINI ? 6 : 8,
+      isElite ? 10.5 : 7.2,
+      isElite ? 1.25 : enemy.kind === EnemyKind.MINI ? 0.65 : 0.95,
+    );
     this.floorRig.pushRipple(enemy.x, enemy.z, isElite ? 1.3 : 0.72, enemy.colorHex);
     this.triggerImpactFlash(enemy.x, enemy.z, enemy.colorHex, isElite ? 20 : 11);
     this.shakeStrength = Math.max(this.shakeStrength, isElite ? 0.55 : 0.2);
@@ -1240,12 +1567,59 @@ export class Game {
     enemy.release();
   }
 
-  /**
-   * Instant lethal core vaporization (Black Hole event horizon / Big Star inner core).
-   * Bypasses shields, absorbShield, and invulnerability frames — sets HP straight to 0.
-   */
+  private awardPvpKill(victimIsHost: boolean, reasonLabel: string, reasonColor: number): void {
+    if (this.pvpMatchComplete) return;
+    if (victimIsHost) {
+      this.pvpP2Kills++;
+      this.spawnShipWreckage(this.player.x, 0.9, this.player.z, COLOR_HEX[this.player.form], 10, 9.5, 1.0);
+      this.particles.spawnBurst(this.player.x, 1.0, this.player.z, reasonColor, 26, 15, 1.2);
+      this.particles.spawnRing(this.player.x, 0.5, this.player.z, reasonColor, 0.5, 6.2, 0.45);
+      this.audio.playExplosion(1.6);
+      this.triggerImpactFlash(this.player.x, this.player.z, reasonColor, 24);
+      this.spawnPopup(this.player.x, 2.0, this.player.z, reasonLabel, '#FF6B8B', 1.25, 1.0);
+      this.player.hp = 0;
+      this.player.downed = true;
+      this.player.reviveTimer = PVP_RESPAWN_DELAY;
+      this.player.beamActive = false;
+      this.showBanner('RIVAL +1 KILL · RESPAWNING', '#FF6B8B', 1.8);
+    } else {
+      this.pvpP1Kills++;
+      this.spawnShipWreckage(this.remotePlayer.x, 0.9, this.remotePlayer.z, COLOR_HEX[this.remotePlayer.form], 10, 9.5, 1.0);
+      this.particles.spawnBurst(this.remotePlayer.x, 1.0, this.remotePlayer.z, reasonColor, 26, 15, 1.2);
+      this.particles.spawnRing(this.remotePlayer.x, 0.5, this.remotePlayer.z, reasonColor, 0.5, 6.2, 0.45);
+      this.audio.playExplosion(1.5);
+      this.triggerImpactFlash(this.remotePlayer.x, this.remotePlayer.z, reasonColor, 24);
+      this.spawnPopup(this.remotePlayer.x, 2.0, this.remotePlayer.z, '+1 KILL!', '#00F0FF', 1.35, 1.0);
+      this.remotePlayer.hp = 0;
+      this.remotePlayer.downed = true;
+      this.remotePlayer.reviveTimer = PVP_RESPAWN_DELAY;
+      this.remotePlayer.beamActive = false;
+      this.showBanner('ELIMINATED RIVAL! +1 KILL', '#00F0FF', 1.8);
+    }
+    this.broadcastHostSnapshot();
+    this.emitHud(true);
+  }
+
+  private vaporizeRemotePlayer(reasonColor: number, label: string): void {
+    if (this.phase !== GamePhase.PLAYING || this.remotePlayer.downed) return;
+    if (this.mode === GameMode.PVP) {
+      this.awardPvpKill(false, label, reasonColor);
+      return;
+    }
+    this.remotePlayer.hp = 0;
+    this.spawnShipWreckage(this.remotePlayer.x, 0.9, this.remotePlayer.z, COLOR_HEX[this.remotePlayer.form], 10, 9.5, 1.0);
+    this.particles.spawnBurst(this.remotePlayer.x, 1.0, this.remotePlayer.z, reasonColor, 28, 15, 1.2);
+    this.remotePlayer.downed = true;
+    this.remotePlayer.reviveTimer = this.remotePlayer.reviveMax;
+    this.showBanner(`P2 ${label} — TOUCH TO REVIVE`, '#FF2A4B', 2.8);
+  }
+
   private vaporizePlayer(reasonColor: number, label: string): void {
     if (this.phase !== GamePhase.PLAYING || this.player.downed) return;
+    if (this.mode === GameMode.PVP) {
+      this.awardPvpKill(true, label, reasonColor);
+      return;
+    }
     this.player.absorbShield = 0;
     this.player.hp = 0;
     this.player.invulnTimer = 0;
@@ -1254,6 +1628,7 @@ export class Game {
     this.shakeDecayRate = 2.1;
     this.multiplier = Math.max(1, Math.floor(this.multiplier * 0.5));
     this.comboTimer = 0;
+    this.spawnShipWreckage(this.player.x, 0.95, this.player.z, COLOR_HEX[this.player.form], 10, 10.0, 1.05);
     this.particles.spawnBurst(this.player.x, 1.0, this.player.z, reasonColor, 36, 18, 1.35);
     this.particles.spawnBurst(this.player.x, 1.0, this.player.z, 0xffffff, 20, 14, 1.1);
     this.particles.spawnRing(this.player.x, 0.5, this.player.z, reasonColor, 0.5, 7.5, 0.48);
@@ -1284,6 +1659,20 @@ export class Game {
       return;
     }
     if (!this.player.takeDamage(amount)) return;
+    if (this.mode === GameMode.PVP && this.player.hp > 0) {
+      this.player.invulnTimer = 0.45;
+      this.spawnPopup(this.player.x, 1.8, this.player.z, `-${amount}`, '#FF4D6D', 1.15, 0.72);
+      if (this.netRole === NetRole.HOST && this.net.isConnected()) {
+        this.net.send({
+          t: 'ev',
+          kind: 'pvp_hit',
+          x: Number(this.player.x.toFixed(2)),
+          z: Number(this.player.z.toFixed(2)),
+          c: reasonColor,
+          v: amount,
+        });
+      }
+    }
     this.audio.playDamage();
     this.shakeStrength = Math.max(this.shakeStrength, 0.75);
     this.multiplier = Math.max(1, Math.floor(this.multiplier * 0.6));
@@ -1293,6 +1682,11 @@ export class Game {
     this.floorRig.pushRipple(this.player.x, this.player.z, 1.4, COLORS.DANGER);
 
     if (this.player.hp <= 0) {
+      if (this.mode === GameMode.PVP) {
+        this.awardPvpKill(true, 'ELIMINATED', reasonColor);
+        return;
+      }
+      this.spawnShipWreckage(this.player.x, 0.9, this.player.z, COLOR_HEX[this.player.form], 10, 9.5, 1.05);
       if (this.netRole === NetRole.HOST && this.net.isConnected() && !this.remotePlayer.downed) {
         // Enter downed ghost state for 8s so P2 can revive!
         this.player.enterDowned();
@@ -1306,14 +1700,35 @@ export class Game {
     }
   }
 
-  private damageRemotePlayer(reasonColor: number = COLORS.DANGER): void {
-    if (this.remotePlayer.downed || this.remotePlayer.invulnTimer > 0 || this.remotePlayer.dashing || this.player.evolution === EvolutionState.OCTAGON) {
+  private damageRemotePlayer(reasonColor: number = COLORS.DANGER, amount = 1): void {
+    const invulnOct = this.mode !== GameMode.PVP && this.player.evolution === EvolutionState.OCTAGON;
+    if (this.remotePlayer.downed || this.remotePlayer.invulnTimer > 0 || this.remotePlayer.dashing || invulnOct) {
       return;
     }
-    this.remotePlayer.hp = Math.max(0, this.remotePlayer.hp - 1);
-    this.remotePlayer.invulnTimer = 1.35;
+    this.remotePlayer.hp = Math.max(0, this.remotePlayer.hp - amount);
+    this.remotePlayer.invulnTimer = this.mode === GameMode.PVP ? 0.45 : 1.35;
     this.particles.spawnBurst(this.remotePlayer.x, 0.9, this.remotePlayer.z, reasonColor, 16, 10, 0.9);
+    if (this.mode === GameMode.PVP && this.remotePlayer.hp > 0) {
+      this.audio.playDamage();
+      this.shakeStrength = Math.max(this.shakeStrength, 0.28);
+      this.spawnPopup(this.remotePlayer.x, 1.8, this.remotePlayer.z, `-${amount}`, '#FFE066', 1.15, 0.72);
+      if (this.netRole === NetRole.HOST && this.net.isConnected()) {
+        this.net.send({
+          t: 'ev',
+          kind: 'pvp_hit',
+          x: Number(this.remotePlayer.x.toFixed(2)),
+          z: Number(this.remotePlayer.z.toFixed(2)),
+          c: reasonColor,
+          v: amount,
+        });
+      }
+    }
     if (this.remotePlayer.hp <= 0) {
+      if (this.mode === GameMode.PVP) {
+        this.awardPvpKill(false, 'ELIMINATED', reasonColor);
+        return;
+      }
+      this.spawnShipWreckage(this.remotePlayer.x, 0.9, this.remotePlayer.z, COLOR_HEX[this.remotePlayer.form], 10, 9.0, 1.0);
       if (!this.player.downed) {
         this.remotePlayer.downed = true;
         this.remotePlayer.reviveTimer = this.remotePlayer.reviveMax;
@@ -1358,6 +1773,11 @@ export class Game {
   }
 
   private findNearestTarget(x: number, z: number): { tx: number; tz: number } | null {
+    if (this.mode === GameMode.PVP && this.remotePlayer.root.visible && !this.remotePlayer.downed) {
+      _nearestTarget.tx = this.remotePlayer.x;
+      _nearestTarget.tz = this.remotePlayer.z;
+      return _nearestTarget;
+    }
     let bestD = Infinity;
     let found = false;
     for (let i = 0; i < this.enemies.length; i++) {
@@ -1456,56 +1876,96 @@ export class Game {
       }
     }
 
-    // Telegraphed Elite Prism Splitter spawn
-    if (this.pendingEliteTimer > 0) {
-      this.pendingEliteTimer -= dt;
-      if (this.pendingEliteTimer <= 0) {
-        const pt = this.randomEdgeSpawn();
-        const scale = 1 + (this.wave - 1) * 0.14;
-        const e1 = this.enemyPool.acquire(EnemyKind.SPLITTER, pt.x, pt.z, scale);
-        if (e1) {
-          this.enemies.push(e1);
-          this.particles.spawnRing(pt.x, 0.5, pt.z, COLORS.PRISM, 0.5, 4.5, 0.45);
+    const isPvp = this.mode === GameMode.PVP;
+    if (isPvp && this.pvpMatchComplete) {
+      this.audio.setBeamActive(false);
+      return;
+    }
+
+    if (isPvp) {
+      // Timed PVP countdown
+      this.pvpTimeLeft = Math.max(0, this.pvpTimeLeft - dt);
+      if (this.pvpTimeLeft <= 0) {
+        this.pvpMatchComplete = true;
+        this.pvpWinner =
+          this.pvpP1Kills > this.pvpP2Kills
+            ? 'p1'
+            : this.pvpP2Kills > this.pvpP1Kills
+              ? 'p2'
+              : 'draw';
+        this.audio.setBeamActive(false);
+        this.audio.playEvolution(true);
+        this.showBanner(
+          this.pvpWinner === 'draw'
+            ? 'MATCH DRAW!'
+            : this.pvpWinner === 'p1'
+              ? 'VICTORY!'
+              : 'RIVAL WINS',
+          this.pvpWinner === 'draw' ? '#FFE066' : this.pvpWinner === 'p1' ? '#00F0FF' : '#FF4DA6',
+          3.0,
+        );
+        this.broadcastHostSnapshot();
+        this.emitHud(true);
+        return;
+      }
+      // Continuous dynamic cosmic hazards in PVP sector
+      this.hazardTimer -= dt;
+      if (this.hazardTimer <= 0) {
+        this.hazardTimer = 4.6;
+        this.spawnPvpHazard(false);
+      }
+    } else {
+      // Telegraphed Elite Prism Splitter spawn
+      if (this.pendingEliteTimer > 0) {
+        this.pendingEliteTimer -= dt;
+        if (this.pendingEliteTimer <= 0) {
+          const pt = this.randomEdgeSpawn();
+          const scale = 1 + (this.wave - 1) * 0.14;
+          const e1 = this.enemyPool.acquire(EnemyKind.SPLITTER, pt.x, pt.z, scale);
+          if (e1) {
+            this.enemies.push(e1);
+            this.particles.spawnRing(pt.x, 0.5, pt.z, COLORS.PRISM, 0.5, 4.5, 0.45);
+          }
         }
       }
-    }
 
-    // Telegraphed Boss Protocol spawn
-    if (this.pendingBossTimer > 0) {
-      this.pendingBossTimer -= dt;
-      if (this.pendingBossTimer <= 0 && !this.boss.active) {
-        this.spawnBoss();
+      // Telegraphed Boss Protocol spawn
+      if (this.pendingBossTimer > 0) {
+        this.pendingBossTimer -= dt;
+        if (this.pendingBossTimer <= 0 && !this.boss.active) {
+          this.spawnBoss();
+        }
       }
-    }
 
-    // Wave progression & between-wave roguelike upgrade choice
-    if (!this.upgradeOpen) {
-      this.waveTimer += dt;
-      if (this.waveTimer >= WAVE_DURATION) {
-        this.waveTimer = WAVE_DURATION;
-        this.openUpgradeSelection(true);
+      // Wave progression & between-wave roguelike upgrade choice
+      if (!this.upgradeOpen) {
+        this.waveTimer += dt;
+        if (this.waveTimer >= WAVE_DURATION) {
+          this.waveTimer = WAVE_DURATION;
+          this.openUpgradeSelection(true);
+        }
       }
-    }
 
-    if (!this.boss.active && this.pendingBossTimer <= 0) {
-      this.bossTimer -= dt;
-      if (this.bossTimer <= 0) {
-        this.bossTimer = 60;
-        this.telegraphBoss();
+      if (!this.boss.active && this.pendingBossTimer <= 0) {
+        this.bossTimer -= dt;
+        if (this.bossTimer <= 0) {
+          this.bossTimer = 60;
+          this.telegraphBoss();
+        }
       }
-    }
 
-    this.spawnTimer -= dt;
-    const targetInterval = this.boss.active ? 5.6 : Math.max(1.5, 3.6 - this.wave * 0.22);
-    if (this.spawnTimer <= 0) {
-      this.spawnTimer = targetInterval;
-      this.spawnWavePack();
-    }
+      this.spawnTimer -= dt;
+      const targetInterval = this.boss.active ? 5.6 : Math.max(1.5, 3.6 - this.wave * 0.22);
+      if (this.spawnTimer <= 0) {
+        this.spawnTimer = targetInterval;
+        this.spawnWavePack();
+      }
 
-    this.hazardTimer -= dt;
-    if (this.hazardTimer <= 0) {
-      this.hazardTimer = Math.max(6.2, 11.2 - this.wave * 0.35);
-      this.spawnHazard();
+      this.hazardTimer -= dt;
+      if (this.hazardTimer <= 0) {
+        this.hazardTimer = Math.max(6.2, 11.2 - this.wave * 0.35);
+        this.spawnHazard();
+      }
     }
 
     // Local Player movement & aim (D-Pad / direct-touch raycast / WASD + Auto-Aim or Aim Joystick)
@@ -1524,46 +1984,108 @@ export class Game {
       this.audio,
     );
 
-    // Handle Co-Op Player 2 simulation (authoritative host)
+    // Handle Co-Op / PVP Player 2 simulation (authoritative host)
     const coopActive = this.netRole === NetRole.HOST && this.net.isConnected();
     if (coopActive) {
-      this.remotePlayer.evolution = this.player.evolution;
+      if (!isPvp) this.remotePlayer.evolution = this.player.evolution;
+      else this.remotePlayer.evolution = EvolutionState.BASE;
       this.remotePlayer.updateVisual(dt, this.elapsedTime, this.particles);
 
-      // Revive countdowns (squared-distance checks)
-      if (this.player.downed) {
-        this.player.reviveTimer -= dt;
-        const rdx = this.player.x - this.remotePlayer.x;
-        const rdz = this.player.z - this.remotePlayer.z;
-        if (!this.remotePlayer.downed && rdx * rdx + rdz * rdz < 2.3 * 2.3) {
-          this.player.revive(3);
-          this.particles.spawnRing(this.player.x, 0.6, this.player.z, COLORS.CYAN, 0.6, 4.5, 0.4);
-          this.showBanner('P1 REVIVED!', '#00F0FF', 1.8);
-        } else if (this.player.reviveTimer <= 0) {
-          this.phase = GamePhase.GAMEOVER;
-          this.emitHud(true);
-          return;
+      if (isPvp) {
+        // PVP 2.5s Respawn timers -> safe offset opposite rival + 2.0s spawn invulnerability
+        if (this.player.downed) {
+          this.player.reviveTimer = Math.max(0, this.player.reviveTimer - dt);
+          if (this.player.reviveTimer <= 0) {
+            const ang = Math.random() * Math.PI * 2;
+            const sx = this.remotePlayer.x + Math.cos(ang) * 20;
+            const sz = this.remotePlayer.z + Math.sin(ang) * 20;
+            this.player.x = sx;
+            this.player.z = sz;
+            this.player.revive(this.player.maxHp);
+            this.player.invulnTimer = PVP_SPAWN_INVULN;
+            this.particles.spawnRing(sx, 0.6, sz, COLORS.CYAN, 0.6, 4.8, 0.45);
+            this.showBanner('RESPAWNED!', '#00F0FF', 1.2);
+          }
         }
-      }
-      if (this.remotePlayer.downed) {
-        this.remotePlayer.reviveTimer -= dt;
-        const rdx = this.player.x - this.remotePlayer.x;
-        const rdz = this.player.z - this.remotePlayer.z;
-        if (!this.player.downed && rdx * rdx + rdz * rdz < 2.3 * 2.3) {
-          this.remotePlayer.downed = false;
-          this.remotePlayer.hp = 3;
-          this.remotePlayer.invulnTimer = 2.0;
-          this.particles.spawnRing(this.remotePlayer.x, 0.6, this.remotePlayer.z, 0xe6ffff, 0.6, 4.5, 0.4);
-          this.showBanner('P2 REVIVED!', '#E6FFFF', 1.8);
-        } else if (this.remotePlayer.reviveTimer <= 0) {
-          this.phase = GamePhase.GAMEOVER;
-          this.emitHud(true);
-          return;
+        if (this.remotePlayer.downed) {
+          this.remotePlayer.reviveTimer = Math.max(0, this.remotePlayer.reviveTimer - dt);
+          if (this.remotePlayer.reviveTimer <= 0) {
+            const ang = Math.random() * Math.PI * 2;
+            const sx = this.player.x + Math.cos(ang) * 20;
+            const sz = this.player.z + Math.sin(ang) * 20;
+            this.remotePlayer.x = sx;
+            this.remotePlayer.z = sz;
+            this.remotePlayer.targetX = sx;
+            this.remotePlayer.targetZ = sz;
+            this.remotePlayer.downed = false;
+            this.remotePlayer.hp = this.remotePlayer.maxHp;
+            this.remotePlayer.invulnTimer = PVP_SPAWN_INVULN;
+            this.particles.spawnRing(sx, 0.6, sz, COLORS.MAGENTA, 0.6, 4.8, 0.45);
+          }
+        }
+      } else {
+        // Co-Op revive countdowns (squared-distance checks)
+        if (this.player.downed) {
+          this.player.reviveTimer -= dt;
+          const rdx = this.player.x - this.remotePlayer.x;
+          const rdz = this.player.z - this.remotePlayer.z;
+          if (!this.remotePlayer.downed && rdx * rdx + rdz * rdz < 2.3 * 2.3) {
+            this.player.revive(3);
+            this.particles.spawnRing(this.player.x, 0.6, this.player.z, COLORS.CYAN, 0.6, 4.5, 0.4);
+            this.showBanner('P1 REVIVED!', '#00F0FF', 1.8);
+          } else if (this.player.reviveTimer <= 0) {
+            this.phase = GamePhase.GAMEOVER;
+            this.emitHud(true);
+            return;
+          }
+        }
+        if (this.remotePlayer.downed) {
+          this.remotePlayer.reviveTimer -= dt;
+          const rdx = this.player.x - this.remotePlayer.x;
+          const rdz = this.player.z - this.remotePlayer.z;
+          if (!this.player.downed && rdx * rdx + rdz * rdz < 2.3 * 2.3) {
+            this.remotePlayer.downed = false;
+            this.remotePlayer.hp = 3;
+            this.remotePlayer.invulnTimer = 2.0;
+            this.particles.spawnRing(this.remotePlayer.x, 0.6, this.remotePlayer.z, 0xe6ffff, 0.6, 4.5, 0.4);
+            this.showBanner('P2 REVIVED!', '#E6FFFF', 1.8);
+          } else if (this.remotePlayer.reviveTimer <= 0) {
+            this.phase = GamePhase.GAMEOVER;
+            this.emitHud(true);
+            return;
+          }
         }
       }
 
-      // Spawn P2 weapons authoritatively on host
-      if (!this.remotePlayer.downed && this.remotePlayer.firing && this.remotePlayer.shootCooldown <= 0) {
+      // Authoritative P2 auto-aim target acquisition on Host
+      if (!this.remotePlayer.downed && this.remotePlayer.autoAim) {
+        if (isPvp) {
+          if (!this.player.downed) {
+            const adx = this.player.x - this.remotePlayer.x;
+            const adz = this.player.z - this.remotePlayer.z;
+            if (adx * adx + adz * adz > 0.01) {
+              const ang = Math.atan2(-adx, -adz);
+              this.remotePlayer.aimAngle = ang;
+              this.remotePlayer.targetAim = ang;
+            }
+          }
+        } else {
+          const tgt = this.findNearestTarget(this.remotePlayer.x, this.remotePlayer.z);
+          if (tgt) {
+            const adx = tgt.tx - this.remotePlayer.x;
+            const adz = tgt.tz - this.remotePlayer.z;
+            if (adx * adx + adz * adz > 0.01) {
+              const ang = Math.atan2(-adx, -adz);
+              this.remotePlayer.aimAngle = ang;
+              this.remotePlayer.targetAim = ang;
+            }
+          }
+        }
+      }
+
+      // Spawn P2 weapons authoritatively on host (ownerId = 2 so PVP bullets differentiate!)
+      const p2WantsFire = !this.remotePlayer.downed && (this.remotePlayer.firing || this.remotePlayer.autoFire);
+      if (p2WantsFire && this.remotePlayer.shootCooldown <= 0) {
         const rx = this.remotePlayer.x;
         const rz = this.remotePlayer.z;
         const dx = -Math.sin(this.remotePlayer.aimAngle);
@@ -1583,6 +2105,7 @@ export class Game {
             radius: 0.42,
             life: 1.4,
             pierce: true,
+            ownerId: 2,
           });
         } else if (this.remotePlayer.form === ShapeType.TRIANGLE) {
           this.remotePlayer.beamActive = false;
@@ -1597,6 +2120,7 @@ export class Game {
             radius: 0.38,
             life: 1.35,
             pierce: true,
+            ownerId: 2,
           });
         } else if (this.remotePlayer.form === ShapeType.SQUARE) {
           this.remotePlayer.beamActive = false;
@@ -1611,28 +2135,28 @@ export class Game {
               vz: Math.sin(a) * 22,
               colorType: ShapeType.SQUARE,
               damage: 17,
-              radius: 0.44,
-              life: 0.48,
+              radius: 0.45,
+              life: isPvp ? 0.68 : 0.62,
               pierce: false,
               isFlak: true,
+              ownerId: 2,
             });
           }
         } else {
           this.remotePlayer.beamActive = false;
           this.remotePlayer.shootCooldown = 0.52;
-          this.projectiles.spawnCircleShockwave(rx, rz, 24, 5.5);
+          this.projectiles.spawnCircleShockwave(rx, rz, 24, 5.5, 2);
         }
       } else {
         this.remotePlayer.beamActive =
-          !this.remotePlayer.downed &&
-          this.remotePlayer.firing &&
-          this.remotePlayer.evolution === EvolutionState.OCTAGON;
+          p2WantsFire && this.remotePlayer.evolution === EvolutionState.OCTAGON;
       }
     }
 
-    // Celestial Hazards affecting BOTH Player & Enemy mobs
+    // Celestial Hazards affecting BOTH Player & Enemy mobs (plus PVP Rival & debris gravity wells)
     if (this.starBurnCooldown > 0) this.starBurnCooldown = Math.max(0, this.starBurnCooldown - dt);
     if (this.bigStarCooldown > 0) this.bigStarCooldown = Math.max(0, this.bigStarCooldown - dt);
+    if (this.pvpRemoteBurnCooldown > 0) this.pvpRemoteBurnCooldown = Math.max(0, this.pvpRemoteBurnCooldown - dt);
     const hzPlayerHitR = this.player.getHitboxRadius();
     const hzDirX = -Math.sin(this.player.aimAngle);
     const hzDirZ = -Math.cos(this.player.aimAngle);
@@ -1641,6 +2165,7 @@ export class Game {
     this.player.inGravityWell = false;
     this.player.gravityWellDepth = 0;
     let strongestPullAccel = 0;
+    _debrisWells.length = 0;
 
     for (let i = this.hazards.length - 1; i >= 0; i--) {
       const h = this.hazards[i];
@@ -1697,6 +2222,21 @@ export class Game {
           }
         }
 
+        // Asteroid / Meteor vs Remote Player in PVP
+        if (isPvp && coopActive && !this.remotePlayer.downed) {
+          const dx2 = h.x - this.remotePlayer.x;
+          const dz2 = h.z - this.remotePlayer.z;
+          const sum2 = h.radius + 0.65;
+          if (dx2 * dx2 + dz2 * dz2 < sum2 * sum2) {
+            this.particles.spawnBurst(h.x, 1.0, h.z, debrisHex, isAst ? 22 : 16, isAst ? 13 : 11, isAst ? 1.1 : 0.9);
+            this.particles.spawnRing(h.x, 0.4, h.z, ringHex, 0.4, isAst ? 4.0 : 3.2, 0.34);
+            this.damageRemotePlayer(ringHex, 1);
+            h.release();
+            this.hazards.splice(i, 1);
+            continue;
+          }
+        }
+
         // Asteroid / Meteor vs Enemy mobs (crushes enemies on impact!)
         for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
           const e = this.enemies[ei];
@@ -1721,6 +2261,22 @@ export class Game {
         }
       } else if (h.kind === HazardKind.BLACK_HOLE && h.isLive) {
         const coreSq = h.coreRadius * h.coreRadius;
+        _debrisWells.push({
+          x: h.x,
+          z: h.z,
+          pullRadius: h.pullRadius * 1.15,
+          coreRadius: h.coreRadius,
+          isBlackHole: true,
+        });
+
+        // Vaporize remote player if entering event horizon in PVP
+        if (isPvp && coopActive && !this.remotePlayer.downed) {
+          const rx = h.x - this.remotePlayer.x;
+          const rz = h.z - this.remotePlayer.z;
+          if (rx * rx + rz * rz <= coreSq) {
+            this.vaporizeRemotePlayer(COLORS.VIOLET, 'EVENT HORIZON!');
+          }
+        }
 
         // Continuous nonlinear gravity pull vs engine thrust + INSTANT EVENT HORIZON VAPORIZATION
         if (!this.player.downed) {
@@ -1834,6 +2390,14 @@ export class Game {
             this.damagePlayer(0xff8822);
           }
         }
+        if (isPvp && coopActive && !this.remotePlayer.downed && !this.remotePlayer.dashing) {
+          const rdx = this.remotePlayer.x - h.x;
+          const rdz = this.remotePlayer.z - h.z;
+          if (rdx * rdx + rdz * rdz < heatSq && this.pvpRemoteBurnCooldown <= 0) {
+            this.pvpRemoteBurnCooldown = 0.85;
+            this.damageRemotePlayer(0xff8822, 1);
+          }
+        }
         for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
           const e = this.enemies[ei];
           const dx = e.x - h.x;
@@ -1852,6 +2416,21 @@ export class Game {
         const pullSq = h.pullRadius * h.pullRadius;
         const coreSq = h.coreRadius * h.coreRadius;
         const starColor = h.variant === 0 ? 0x66d4ff : 0xff7036;
+        _debrisWells.push({
+          x: h.x,
+          z: h.z,
+          pullRadius: h.pullRadius * 1.12,
+          coreRadius: h.coreRadius,
+          isBlackHole: false,
+        });
+
+        if (isPvp && coopActive && !this.remotePlayer.downed) {
+          const rx = h.x - this.remotePlayer.x;
+          const rz = h.z - this.remotePlayer.z;
+          if (rx * rx + rz * rz <= coreSq) {
+            this.vaporizeRemotePlayer(starColor, 'INCINERATED!');
+          }
+        }
 
         // Player continuous nonlinear gravity pull vs engine thrust + INSTANT CORE VAPORIZATION
         if (!this.player.downed) {
@@ -2051,6 +2630,13 @@ export class Game {
             }
           }
         }
+        if (isPvp && coopActive && !this.remotePlayer.downed) {
+          const rdx = this.remotePlayer.x - h.x;
+          const rdz = this.remotePlayer.z - h.z;
+          if (rdx * rdx + rdz * rdz <= blastSq && !this.remotePlayer.dashing) {
+            this.damageRemotePlayer(starHex, 2);
+          }
+        }
       }
 
       if (res.imploded) {
@@ -2226,6 +2812,26 @@ export class Game {
           this.addScore(15);
         }
       }
+      // PVP Overdrive beam vs rival player
+      if (isPvp && coopActive) {
+        const beamOwnerIsP1 =
+          bIdx === 0 && this.player.beamActive && this.player.evolution === EvolutionState.OCTAGON;
+        if (beamOwnerIsP1 && !this.remotePlayer.downed) {
+          const rx = this.remotePlayer.x - bs.x;
+          const rz = this.remotePlayer.z - bs.z;
+          const along = rx * dirX + rz * dirZ;
+          if (along > 0 && along < beamLen && Math.abs(rx * -dirZ + rz * dirX) < beamHalfW + 0.92) {
+            this.damageRemotePlayer(COLORS.CYAN, 2);
+          }
+        } else if (!beamOwnerIsP1 && !this.player.downed) {
+          const rx = this.player.x - bs.x;
+          const rz = this.player.z - bs.z;
+          const along = rx * dirX + rz * dirZ;
+          if (along > 0 && along < beamLen && Math.abs(rx * -dirZ + rz * dirX) < beamHalfW + pHitR) {
+            this.damagePlayer(COLORS.CYAN, 2);
+          }
+        }
+      }
     }
 
     // Update projectiles & collisions (squared distance, zero allocations)
@@ -2247,6 +2853,165 @@ export class Game {
       }
 
       if (p.fromPlayer) {
+        // PVP Deathmatch: swept segment-to-circle bullet-vs-rival absorb/reflect/damage rules
+        if (isPvp && coopActive) {
+          const prevPx = p.isShockwave ? p.x : p.x - p.vx * dt;
+          const prevPz = p.isShockwave ? p.z : p.z - p.vz * dt;
+          const isFlakShot = p.visualKind === 'sphere' && p.colorType === ShapeType.SQUARE;
+          if (p.ownerId === 2 && !this.player.downed) {
+            // Opponent (P2) bullet vs P1
+            const dx = p.x - this.player.x;
+            const dz = p.z - this.player.z;
+            const distSq = dx * dx + dz * dz;
+            const sweptSq = p.isShockwave
+              ? distSq
+              : distToSegmentSq(prevPx, prevPz, p.x, p.z, this.player.x, this.player.z);
+            const shieldMaxR = 2.15 + p.radius;
+            if (
+              !p.isShockwave &&
+              !p.reflected &&
+              this.player.hasFrontalShield() &&
+              sweptSq < shieldMaxR * shieldMaxR &&
+              distSq > 0.55 * 0.55
+            ) {
+              const dot = (dx * pDirX + dz * pDirZ) / Math.max(0.01, Math.sqrt(distSq));
+              if (dot > this.player.getShieldDotThreshold() && p.colorType === ShapeType.SQUARE) {
+                this.bulletsAbsorbed++;
+                this.handleColorAbsorb(7.0, '#FFB800');
+                const spd = Math.max(24, Math.hypot(p.vx, p.vz) * 1.55);
+                p.deactivate();
+                this.projectiles.spawnPlayerShot({
+                  x: this.player.x + pDirX * 1.9,
+                  z: this.player.z + pDirZ * 1.9,
+                  vx: pDirX * spd,
+                  vz: pDirZ * spd,
+                  colorType: ShapeType.SQUARE,
+                  damage: 2,
+                  radius: 0.56,
+                  life: 2.0,
+                  pierce: false,
+                  isFlak: true,
+                  isReflected: true,
+                  ownerId: 1,
+                });
+                this.player.triggerShieldRipple(p.x, p.z, this.elapsedTime);
+                this.particles.spawnRing(p.x, 0.6, p.z, COLORS.GOLD, 0.3, 1.8, 0.2);
+                this.spawnPopup(p.x, 1.5, p.z, 'REFLECT 2x!', '#FFE066', 1.05, 0.78);
+                continue;
+              }
+            }
+            const hitR = playerHitR + p.radius + 0.1;
+            if (sweptSq < hitR * hitR) {
+              const matchCyan = p.colorType === ShapeType.TRIANGLE && this.player.form === ShapeType.TRIANGLE;
+              const matchMag = p.colorType === ShapeType.CIRCLE && this.player.form === ShapeType.CIRCLE;
+              const matchAmb = p.colorType === ShapeType.SQUARE && this.player.form === ShapeType.SQUARE;
+              if (!isFlakShot && (matchCyan || matchMag || (matchAmb && !p.reflected))) {
+                this.bulletsAbsorbed++;
+                if (matchCyan) this.player.grantFireBoost();
+                if (matchMag) this.player.resetDashCooldown();
+                this.handleColorAbsorb(7.0, matchCyan ? '#00F0FF' : matchAmb ? '#FFB800' : '#FF4DA6');
+                this.particles.spawnRing(p.x, 0.55, p.z, COLOR_HEX[p.colorType], 0.25, 1.5, 0.18);
+                this.spawnPopup(
+                  p.x,
+                  1.45,
+                  p.z,
+                  'ABSORB! +SYNTH',
+                  matchCyan ? '#00F0FF' : matchAmb ? '#FFB800' : '#FF4DA6',
+                  0.92,
+                  0.62,
+                );
+                p.deactivate();
+                continue;
+              } else if (!p.hitIds.has(-101)) {
+                p.hitIds.add(-101);
+                if (!p.isShockwave) p.deactivate();
+                if (this.player.invulnTimer > 0.55) {
+                  this.particles.spawnRing(p.x, 0.55, p.z, 0xe2e8f0, 0.25, 1.4, 0.16);
+                  this.spawnPopup(this.player.x, 1.65, this.player.z, 'SHIELDED', '#E2E8F0', 0.85, 0.5);
+                } else {
+                  this.damagePlayer(COLOR_HEX[p.colorType], p.reflected ? 2 : 1);
+                }
+                if (!p.isShockwave) continue;
+              }
+            }
+          } else if (p.ownerId === 1 && !this.remotePlayer.downed) {
+            // Host (P1) bullet vs P2 (Rival)
+            const dx2 = p.x - this.remotePlayer.x;
+            const dz2 = p.z - this.remotePlayer.z;
+            const distSq2 = dx2 * dx2 + dz2 * dz2;
+            const sweptSq2 = p.isShockwave
+              ? distSq2
+              : distToSegmentSq(prevPx, prevPz, p.x, p.z, this.remotePlayer.x, this.remotePlayer.z);
+            const rDirX = -Math.sin(this.remotePlayer.aimAngle);
+            const rDirZ = -Math.cos(this.remotePlayer.aimAngle);
+            const shieldMaxR2 = 2.05 + p.radius;
+            if (
+              !p.isShockwave &&
+              !p.reflected &&
+              this.remotePlayer.form === ShapeType.SQUARE &&
+              p.colorType === ShapeType.SQUARE &&
+              sweptSq2 < shieldMaxR2 * shieldMaxR2 &&
+              distSq2 > 0.55 * 0.55
+            ) {
+              const dot2 = (dx2 * rDirX + dz2 * rDirZ) / Math.max(0.01, Math.sqrt(distSq2));
+              if (dot2 > 0.25) {
+                const spd = Math.max(24, Math.hypot(p.vx, p.vz) * 1.55);
+                p.deactivate();
+                this.projectiles.spawnPlayerShot({
+                  x: this.remotePlayer.x + rDirX * 1.85,
+                  z: this.remotePlayer.z + rDirZ * 1.85,
+                  vx: rDirX * spd,
+                  vz: rDirZ * spd,
+                  colorType: ShapeType.SQUARE,
+                  damage: 2,
+                  radius: 0.56,
+                  life: 2.0,
+                  pierce: false,
+                  isFlak: true,
+                  isReflected: true,
+                  ownerId: 2,
+                });
+                this.particles.spawnRing(p.x, 0.6, p.z, COLORS.GOLD, 0.3, 1.8, 0.2);
+                this.spawnPopup(p.x, 1.5, p.z, 'REFLECT 2x!', '#FFE066', 1.05, 0.78);
+                continue;
+              }
+            }
+            const rSum2 = 0.95 + p.radius;
+            if (sweptSq2 < rSum2 * rSum2) {
+              const matchCyan = p.colorType === ShapeType.TRIANGLE && this.remotePlayer.form === ShapeType.TRIANGLE;
+              const matchMag = p.colorType === ShapeType.CIRCLE && this.remotePlayer.form === ShapeType.CIRCLE;
+              const matchAmb = p.colorType === ShapeType.SQUARE && this.remotePlayer.form === ShapeType.SQUARE;
+              if (!isFlakShot && (matchCyan || matchMag || (matchAmb && !p.reflected))) {
+                if (matchCyan) this.remotePlayer.fireBoostTimer = 2.4;
+                if (matchMag) this.remotePlayer.dashCooldown = 0;
+                this.remotePlayer.synthesis = Math.min(100, this.remotePlayer.synthesis + 7.0);
+                this.particles.spawnRing(p.x, 0.55, p.z, COLOR_HEX[p.colorType], 0.25, 1.5, 0.18);
+                this.spawnPopup(
+                  p.x,
+                  1.45,
+                  p.z,
+                  'ABSORB! +SYNTH',
+                  matchCyan ? '#00F0FF' : matchAmb ? '#FFB800' : '#FF4DA6',
+                  0.92,
+                  0.62,
+                );
+                p.deactivate();
+                continue;
+              } else if (!p.hitIds.has(-102)) {
+                p.hitIds.add(-102);
+                if (!p.isShockwave) p.deactivate();
+                if (this.remotePlayer.invulnTimer > 0.55) {
+                  this.particles.spawnRing(p.x, 0.55, p.z, 0xe2e8f0, 0.25, 1.4, 0.16);
+                  this.spawnPopup(this.remotePlayer.x, 1.65, this.remotePlayer.z, 'SHIELDED', '#E2E8F0', 0.85, 0.5);
+                } else {
+                  this.damageRemotePlayer(COLOR_HEX[p.colorType], p.reflected ? 2 : 1);
+                }
+                if (!p.isShockwave) continue;
+              }
+            }
+          }
+        }
+
         for (let i = this.enemies.length - 1; i >= 0; i--) {
           const e = this.enemies[i];
           if (p.hitIds.has(e.id)) continue;
@@ -2553,19 +3318,57 @@ export class Game {
       if (p.active) p.update(dt);
     }
 
-    // Send input packet (~25 Hz)
+    // Build debris gravity wells & apply smooth local gravity pull on client in PVP
+    _debrisWells.length = 0;
+    this.player.inGravityWell = false;
+    this.player.gravityWellDepth = 0;
+    for (let i = 0; i < this.hazards.length; i++) {
+      const h = this.hazards[i];
+      if (!h.isLive) continue;
+      if (h.kind === HazardKind.BLACK_HOLE || h.kind === HazardKind.BIG_STAR) {
+        _debrisWells.push({
+          x: h.x,
+          z: h.z,
+          pullRadius: h.pullRadius * 1.12,
+          coreRadius: h.coreRadius,
+          isBlackHole: h.kind === HazardKind.BLACK_HOLE,
+        });
+        if (!this.player.downed && this.mode === GameMode.PVP && !this.pvpMatchComplete) {
+          const dx = h.x - this.player.x;
+          const dz = h.z - this.player.z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < h.pullRadius * h.pullRadius && dSq > 0.04) {
+            const dist = Math.sqrt(dSq);
+            const depth = Math.max(0, Math.min(1, (h.pullRadius - dist) / Math.max(0.1, h.pullRadius - h.coreRadius)));
+            const pullAccel = (h.kind === HazardKind.BLACK_HOLE ? 16.0 : 17.5) * (0.28 + 1.55 * depth * depth);
+            this.player.applyGravityPull((dx / dist) * pullAccel, (dz / dist) * pullAccel, dt);
+            this.player.inGravityWell = true;
+            this.player.gravityWellDepth = Math.max(this.player.gravityWellDepth, depth);
+          }
+        }
+      }
+    }
+
+    // Send input packet (~40 Hz + immediate flush on fire/form/toggle changes)
+    const isFiring = firing && !this.player.downed;
+    const isDashing = this.player.isDashing();
+    const inputSig = `${isFiring ? 1 : 0}|${this.player.form}|${this.autoAim ? 1 : 0}|${this.autoFire ? 1 : 0}|${isDashing ? 1 : 0}`;
+    const changed = inputSig !== this.lastSentInputSig;
     this.netSendTimer -= dt;
-    if (this.netSendTimer <= 0 && this.net.isConnected()) {
-      this.netSendTimer = 0.04;
+    if ((changed || this.netSendTimer <= 0) && this.net.isConnected()) {
+      this.netSendTimer = 0.025;
+      this.lastSentInputSig = inputSig;
       const pkt: ClientInputPacket = {
         t: 'in',
         x: Number(this.player.x.toFixed(2)),
         z: Number(this.player.z.toFixed(2)),
         a: Number(this.player.aimAngle.toFixed(3)),
         f: this.player.form,
-        fi: firing,
-        d: this.player.isDashing(),
+        fi: isFiring,
+        d: isDashing,
         r: false,
+        aa: this.autoAim,
+        af: this.autoFire,
       };
       this.net.send(pkt);
     }
@@ -2626,7 +3429,7 @@ export class Game {
       })),
       pr: this.projectiles.items
         .filter((p) => p.active)
-        .slice(0, 90)
+        .slice(0, 140)
         .map((p) => ({
           x: Number(p.x.toFixed(2)),
           z: Number(p.z.toFixed(2)),
@@ -2637,6 +3440,9 @@ export class Game {
           b: p.fromBoss,
           w: p.isShockwave,
           r: Number(p.radius.toFixed(2)),
+          o: p.ownerId,
+          rf: p.reflected,
+          fl: p.visualKind === 'sphere' && p.colorType === ShapeType.SQUARE,
         })),
       sh: this.shardPool.items
         .filter((s) => s.active)
@@ -2676,6 +3482,17 @@ export class Game {
             mmax: this.boss.modulesMax,
           }
         : null,
+      md: this.mode,
+      pvpLob: this.pvpInLobby,
+      pvpD: this.pvpDurationSec,
+      pvpT: Number(this.pvpTimeLeft.toFixed(1)),
+      p1K: this.pvpP1Kills,
+      p2K: this.pvpP2Kills,
+      p1Iv: Number(this.player.invulnTimer.toFixed(2)),
+      p2Iv: Number(this.remotePlayer.invulnTimer.toFixed(2)),
+      p2Sy: Number(this.remotePlayer.synthesis.toFixed(1)),
+      pvpW: this.pvpWinner,
+      pvpDone: this.pvpMatchComplete,
     };
 
     this.net.send(pkt);
@@ -2689,6 +3506,8 @@ export class Game {
       this.remotePlayer.form = packet.f;
       this.remotePlayer.firing = packet.fi;
       this.remotePlayer.dashing = packet.d;
+      if (packet.aa !== undefined) this.remotePlayer.autoAim = packet.aa;
+      if (packet.af !== undefined) this.remotePlayer.autoFire = packet.af;
     } else if (packet.t === 'ev') {
       if (packet.kind === 'restart') {
         if (this.netRole === NetRole.CLIENT) {
@@ -2725,6 +3544,44 @@ export class Game {
         this.localUpgradePicked = false;
         this.upgradeChoices = [];
         this.emitHud(true);
+      } else if (packet.kind === 'pvp_config' && this.netRole === NetRole.CLIENT) {
+        this.mode = packet.mode === 'pvp' ? GameMode.PVP : GameMode.CAMPAIGN;
+        if (packet.dur === 60 || packet.dur === 120) {
+          this.pvpDurationSec = packet.dur;
+          this.pvpTimeLeft = packet.dur;
+        }
+        if (this.mode === GameMode.PVP) {
+          this.pvpInLobby = true;
+          this.phase = GamePhase.MENU;
+        } else if (this.phase === GamePhase.MENU) {
+          this.startClientGame();
+        }
+        this.emitHud(true);
+      } else if (packet.kind === 'pvp_start' && this.netRole === NetRole.CLIENT) {
+        if (packet.dur === 60 || packet.dur === 120) {
+          this.pvpDurationSec = packet.dur;
+          this.pvpTimeLeft = packet.dur;
+        }
+        this.startClientPvpMatch();
+      } else if (packet.kind === 'pvp_rematch' && this.netRole === NetRole.HOST) {
+        this.startPvpMatch();
+      } else if (packet.kind === 'pvp_hit' && packet.x !== undefined && packet.z !== undefined) {
+        const hitColor = packet.c ?? COLORS.DANGER;
+        this.audio.playDamage();
+        this.shakeStrength = Math.max(this.shakeStrength, 0.35);
+        this.particles.spawnBurst(packet.x, 0.9, packet.z, hitColor, 16, 10, 0.9);
+        this.particles.spawnRing(packet.x, 0.45, packet.z, hitColor, 0.4, 3.2, 0.25);
+        this.spawnPopup(packet.x, 1.8, packet.z, `-${packet.v ?? 1}`, '#FFE066', 1.15, 0.72);
+      } else if (packet.kind === 'wreckage' && packet.x !== undefined && packet.z !== undefined) {
+        this.particles.spawnWreckage(
+          packet.x,
+          0.9,
+          packet.z,
+          packet.c ?? 0x3f3f46,
+          packet.cnt ?? 8,
+          packet.v ?? 7.5,
+          packet.sc ?? 1.0,
+        );
       }
     } else if (packet.t === 'st' && this.netRole === NetRole.CLIENT) {
       this.applyHostSnapshot(packet);
@@ -2745,14 +3602,59 @@ export class Game {
     this.bannerColor = st.bc;
     this.bannerTimer = st.ba > 0.05 ? 0.5 : 0;
 
-    if (st.ph === 'gameover' && this.phase !== GamePhase.GAMEOVER) {
+    if (st.md === 'pvp') {
+      const wasPvp = this.mode === GameMode.PVP;
+      this.mode = GameMode.PVP;
+      if (st.pvpLob !== undefined) this.pvpInLobby = st.pvpLob;
+      if (st.pvpD === 60 || st.pvpD === 120) this.pvpDurationSec = st.pvpD;
+      if (st.pvpT !== undefined) this.pvpTimeLeft = st.pvpT;
+      if (st.p1K !== undefined) this.pvpP1Kills = st.p1K;
+      if (st.p2K !== undefined) this.pvpP2Kills = st.p2K;
+      if (st.pvpW !== undefined) this.pvpWinner = st.pvpW;
+      if (st.pvpDone !== undefined) this.pvpMatchComplete = st.pvpDone;
+      // Authoritative state sync so P2 always leaves Co-Op/Wave 1 and enters PVP cleanly
+      if (this.pvpInLobby) {
+        if (this.phase !== GamePhase.MENU) {
+          this.phase = GamePhase.MENU;
+          this.clearEntities();
+        }
+      } else if ((!wasPvp || this.phase !== GamePhase.PLAYING) && !this.pvpMatchComplete) {
+        this.startClientPvpMatch();
+      }
+      if (st.p2Iv !== undefined && st.p2Iv > 0.5 && this.player.invulnTimer < st.p2Iv - 0.3) {
+        this.player.invulnTimer = st.p2Iv;
+      }
+      if (st.p1Iv !== undefined) this.remotePlayer.invulnTimer = st.p1Iv;
+      if (st.p2.dw && !this.player.downed) {
+        this.player.downed = true;
+      } else if (!st.p2.dw && this.player.downed) {
+        // Respawn snap from host
+        this.player.downed = false;
+        const ang = Math.random() * Math.PI * 2;
+        this.player.x = st.p1.x + Math.cos(ang) * 18;
+        this.player.z = st.p1.z + Math.sin(ang) * 18;
+        this.player.invulnTimer = PVP_SPAWN_INVULN;
+      }
+    } else if (st.md === 'campaign' && this.phase === GamePhase.MENU) {
+      this.mode = GameMode.CAMPAIGN;
+      this.startClientGame();
+    }
+
+    if (st.ph === 'gameover' && this.phase !== GamePhase.GAMEOVER && this.mode !== GameMode.PVP) {
       this.phase = GamePhase.GAMEOVER;
       this.audio.setBeamActive(false);
     }
 
-    // Team Synthesis & dual Octagon Overdrive sync
-    this.player.applyTeamEvolution(st.sy, st.ev, st.ov);
-    this.remotePlayer.evolution = st.ev;
+    // Team Synthesis & dual Octagon Overdrive sync (Campaign Co-Op only)
+    if (this.mode !== GameMode.PVP) {
+      this.player.applyTeamEvolution(st.sy, st.ev, st.ov);
+      this.remotePlayer.evolution = st.ev;
+    } else {
+      this.remotePlayer.evolution = EvolutionState.BASE;
+      if (st.p2Sy !== undefined) {
+        this.player.synthesis = st.p2Sy;
+      }
+    }
 
     // P1 remote mirror
     this.remotePlayer.setVisible(true);
@@ -2803,7 +3705,7 @@ export class Game {
     this.projectiles.clear();
     for (const bp of st.pr) {
       if (bp.w) {
-        const sw = this.projectiles.spawnCircleShockwave(bp.x, bp.z, 0, Math.max(2, bp.r));
+        const sw = this.projectiles.spawnCircleShockwave(bp.x, bp.z, 0, Math.max(2, bp.r), bp.o ?? 1);
         if (sw) {
           sw.radius = bp.r;
           sw.scaleX = bp.r;
@@ -2819,9 +3721,11 @@ export class Game {
           colorType: bp.c,
           damage: 0,
           radius: bp.r,
-          life: 0.4,
+          life: 0.8,
           pierce: false,
-          isFlak: bp.c === ShapeType.SQUARE,
+          isFlak: !!bp.fl || bp.c === ShapeType.SQUARE,
+          isReflected: !!bp.rf,
+          ownerId: bp.o ?? 1,
         });
       } else {
         this.projectiles.spawnEnemyShot(bp.x, bp.z, bp.vx, bp.vz, bp.c, bp.b, bp.r);
@@ -2912,6 +3816,7 @@ export class Game {
       this.audio.playExplosion(1.45);
       this.particles.spawnBurst(fx, 1.8, fz, res.destroyedRing, 28, 15, 1.25);
       this.particles.spawnRing(fx, 0.5, fz, res.destroyedRing, 0.9, 7.8, 0.52);
+      this.spawnShipWreckage(fx, 1.6, fz, 0x27272a, 9, 9.5, 1.15);
       this.floorRig.pushRipple(fx, fz, 1.5, res.destroyedRing);
       this.triggerImpactFlash(fx, fz, res.destroyedRing, 22);
       this.spawnPopup(
@@ -2936,6 +3841,7 @@ export class Game {
       this.audio.playExplosion(1.9);
       this.particles.spawnBurst(this.boss.x, 2.0, this.boss.z, COLORS.GOLD, 42, 18, 1.5);
       this.particles.spawnRing(this.boss.x, 0.6, this.boss.z, COLORS.GOLD, 1.2, 12.5, 0.72);
+      this.spawnShipWreckage(this.boss.x, 1.8, this.boss.z, 0x991b1b, 12, 12.5, 1.55);
       this.floorRig.pushRipple(this.boss.x, this.boss.z, 1.9, COLORS.GOLD);
       this.addScore(4500);
       this.showBanner(`${defeatedName} DEFEATED`, '#FFE066', 3.0);
@@ -3010,12 +3916,12 @@ export class Game {
         if (this.netRole === NetRole.HOST && this.net.isConnected()) {
           this.netSendTimer -= dt;
           if (this.netSendTimer <= 0) {
-            this.netSendTimer = 0.042; // ~24 Hz snapshot broadcast
+            this.netSendTimer = this.mode === GameMode.PVP ? 0.035 : 0.042; // ~28 Hz PVP / ~24 Hz Co-Op
             this.broadcastHostSnapshot();
           }
         }
       }
-      this.particles.update(simDt);
+      this.particles.update(simDt, _debrisWells);
       this.floorRig.update(this.elapsedTime, this.player.getAccentColor(), this.camFollowX, this.camFollowZ);
 
       // Animate pooled blinding white-gold expanding Supernova shockwave sphere
@@ -3057,7 +3963,7 @@ export class Game {
       );
       this.camera.lookAt(this.camFollowX + sx, 0, this.camFollowZ + sz);
     } else {
-      this.particles.update(dt * 0.25);
+      this.particles.update(dt * 0.25, _debrisWells);
       this.floorRig.update(this.elapsedTime, this.player.getAccentColor(), this.camFollowX, this.camFollowZ);
     }
 
@@ -3202,8 +4108,30 @@ export class Game {
     const peerConn = this.net.isConnected();
     const upgradeSig = `${this.upgradeOpen ? 1 : 0}_${this.localUpgradePicked ? 1 : 0}_${this.remoteUpgradePicked ? 1 : 0}_${this.upgradeChoices.map((c) => c.id).join(',')}`;
 
+    const pvpMyKills = this.netRole === NetRole.CLIENT ? this.pvpP2Kills : this.pvpP1Kills;
+    const pvpRivalKills = this.netRole === NetRole.CLIENT ? this.pvpP1Kills : this.pvpP2Kills;
+    const pvpWinner: 'you' | 'rival' | 'draw' | null = !this.pvpWinner
+      ? null
+      : this.pvpWinner === 'draw'
+        ? 'draw'
+        : this.netRole === NetRole.CLIENT
+          ? this.pvpWinner === 'p2'
+            ? 'you'
+            : 'rival'
+          : this.pvpWinner === 'p1'
+            ? 'you'
+            : 'rival';
+
     const sig = [
       this.phase,
+      this.mode,
+      this.pvpInLobby ? 1 : 0,
+      this.pvpDurationSec,
+      Math.ceil(this.pvpTimeLeft),
+      pvpMyKills,
+      pvpRivalKills,
+      this.pvpMatchComplete ? 1 : 0,
+      pvpWinner ?? '',
       this.player.hp,
       this.player.maxHp,
       Math.round(this.player.absorbShield),
@@ -3329,6 +4257,16 @@ export class Game {
       remoteHp: this.remotePlayer.hp,
       remoteMaxHp: this.remotePlayer.maxHp,
       remoteForm: this.remotePlayer.form,
+      mode: this.mode,
+      pvpDurationSec: this.pvpDurationSec,
+      pvpTimeLeft: Math.max(0, this.pvpTimeLeft),
+      pvpMyKills,
+      pvpRivalKills,
+      pvpWinner,
+      pvpMatchComplete: this.pvpMatchComplete,
+      pvpRespawnTimer: this.mode === GameMode.PVP && this.player.downed ? Math.max(0, this.player.reviveTimer) : 0,
+      pvpRivalRespawnTimer: this.mode === GameMode.PVP && this.remotePlayer.downed ? Math.max(0, this.remotePlayer.reviveTimer) : 0,
+      pvpInLobby: this.pvpInLobby,
     };
 
     this.onHudUpdate(state);
@@ -3415,10 +4353,11 @@ export class Game {
 
     if (this.phase !== GamePhase.PLAYING) {
       if (e.code === 'KeyR' && (this.phase === GamePhase.GAMEOVER || this.phase === GamePhase.PAUSED)) {
-        this.startGame();
+        if (this.mode === GameMode.PVP) this.rematchPvp();
+        else this.startGame();
         return;
       }
-      if (e.code === 'Enter' || e.code === 'Space') {
+      if ((e.code === 'Enter' || e.code === 'Space') && !this.pvpInLobby && this.mode === GameMode.CAMPAIGN) {
         this.startGame();
       }
       return;

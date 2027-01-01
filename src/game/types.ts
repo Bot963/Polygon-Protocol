@@ -17,6 +17,11 @@ export enum GamePhase {
   GAMEOVER = 'gameover',
 }
 
+export enum GameMode {
+  CAMPAIGN = 'campaign',
+  PVP = 'pvp',
+}
+
 export enum EnemyKind {
   DART = 'dart',
   BULWARK = 'bulwark',
@@ -344,6 +349,17 @@ export interface HudState {
   remoteHp: number;
   remoteMaxHp: number;
   remoteForm: ShapeType;
+  // Campaign & Online PVP Deathmatch
+  mode: GameMode;
+  pvpDurationSec: 60 | 120;
+  pvpTimeLeft: number;
+  pvpMyKills: number;
+  pvpRivalKills: number;
+  pvpWinner: 'you' | 'rival' | 'draw' | null;
+  pvpMatchComplete: boolean;
+  pvpRespawnTimer: number;
+  pvpRivalRespawnTimer: number;
+  pvpInLobby: boolean;
 }
 
 export function createInitialHudState(): HudState {
@@ -431,5 +447,15 @@ export function createInitialHudState(): HudState {
     remoteHp: 5,
     remoteMaxHp: 5,
     remoteForm: ShapeType.TRIANGLE,
+    mode: GameMode.CAMPAIGN,
+    pvpDurationSec: 60,
+    pvpTimeLeft: 60,
+    pvpMyKills: 0,
+    pvpRivalKills: 0,
+    pvpWinner: null,
+    pvpMatchComplete: false,
+    pvpRespawnTimer: 0,
+    pvpRivalRespawnTimer: 0,
+    pvpInLobby: false,
   };
 }

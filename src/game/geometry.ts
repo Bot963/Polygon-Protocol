@@ -1120,8 +1120,8 @@ export function buildDartDroneMesh(): {
   wingR: THREE.Mesh;
 } {
   const group = new THREE.Group();
-  const crimsonMat = makeHullArmorMat(0xa32642, COLORS.DANGER, 0.28);
-  const gunmetalMat = makeHullArmorMat(0x2d6478, COLORS.CYAN, 0.42, true);
+  const crimsonMat = makeHullArmorMat(0x991b1b, 0xdc2626, 0.28);
+  const gunmetalMat = makeHullArmorMat(0x18181b, 0x27272a, 0.24, true);
 
   // Forward-swept solid volumetric fuselage
   const fuselageGeo = getCachedGeo('talon_fuselage', () => {
@@ -1147,17 +1147,17 @@ export function buildDartDroneMesh(): {
     return g;
   });
   const body = new THREE.Mesh(fuselageGeo, crimsonMat);
-  body.add(makeEdges(fuselageGeo, COLORS.CYAN, 0.44, 32));
+  body.add(makeEdges(fuselageGeo, 0xff2a4b, 0.48, 32));
   group.add(body);
 
-  // Gunmetal spine + cyan sensor optic eye
+  // Obsidian gunmetal spine + crimson sensor optic eye
   const spineGeo = getCachedGeo('talon_spine', () => new THREE.BoxGeometry(0.22, 0.22, 1.25));
   const spine = new THREE.Mesh(spineGeo, gunmetalMat);
   spine.position.set(0, 0.24, 0.08);
   group.add(spine);
 
   const eyeGeo = getCachedGeo('dart_eye', () => new THREE.SphereGeometry(0.16, 10, 8));
-  const eye = new THREE.Mesh(eyeGeo, makeNeonMat(COLORS.CYAN, 2.55));
+  const eye = new THREE.Mesh(eyeGeo, makeNeonMat(0xff2a4b, 2.2));
   eye.scale.set(0.95, 0.7, 1.35);
   eye.position.set(0, 0.28, -0.22);
   group.add(eye);
@@ -1186,16 +1186,16 @@ export function buildDartDroneMesh(): {
   });
   const wingR = new THREE.Mesh(wGeo, crimsonMat);
   wingR.position.set(0.26, 0.02, 0.12);
-  wingR.add(makeEdges(wGeo, 0xff6688, 0.42, 32));
+  wingR.add(makeEdges(wGeo, 0xdc2626, 0.45, 32));
   const wingL = new THREE.Mesh(wGeo, crimsonMat);
   wingL.scale.x = -1;
   wingL.position.set(-0.26, 0.02, 0.12);
-  wingL.add(makeEdges(wGeo, 0xff6688, 0.42, 32));
+  wingL.add(makeEdges(wGeo, 0xdc2626, 0.45, 32));
   group.add(wingL, wingR);
 
-  // Twin cyan glowing rear engine vents (signifies cyan bullet absorption!)
+  // Twin crimson glowing rear engine vents (hostile palette, never player cyan)
   const thrGeo = getCachedGeo('dart_thr', () => new THREE.ConeGeometry(0.14, 0.62, 8).rotateX(Math.PI / 2));
-  const thrMat = makeNeonMat(COLORS.CYAN, 2.45, 0.9);
+  const thrMat = makeNeonMat(0xff2a4b, 2.2, 0.9);
   const thrL = new THREE.Mesh(thrGeo, thrMat);
   thrL.position.set(-0.24, 0, 1.02);
   const thrR = new THREE.Mesh(thrGeo, thrMat);
@@ -1216,10 +1216,10 @@ export function buildBulwarkMesh(): {
   turrets: THREE.Mesh[];
 } {
   const group = new THREE.Group();
-  const hullMat = makeHullArmorMat(0x6e4710, COLORS.AMBER, 0.32, true);
-  const armorGoldMat = makeHullArmorMat(0xc0861c, COLORS.GOLD, 0.42, true);
-  const gunmetalMat = makeHullArmorMat(0x3a4a5e, COLORS.AMBER, 0.24, true);
-  const amberGlowMat = makeNeonMat(COLORS.GOLD, 2.35);
+  const hullMat = makeHullArmorMat(0x27272a, 0x10b981, 0.24, true);
+  const toxicPlateMat = makeHullArmorMat(0x065f46, 0x10b981, 0.34, true);
+  const obsidianMat = makeHullArmorMat(0x18181b, 0x27272a, 0.22, true);
+  const toxicGlowMat = makeNeonMat(0x39ff14, 2.1);
 
   // Solid sculpted angular arrowhead gunship fuselage
   const hullGeo = getCachedGeo('gunship_hull', () => {
@@ -1247,7 +1247,7 @@ export function buildBulwarkMesh(): {
     return g;
   });
   const body = new THREE.Mesh(hullGeo, hullMat);
-  body.add(makeEdges(hullGeo, COLORS.GOLD, 0.48, 32));
+  body.add(makeEdges(hullGeo, 0x10b981, 0.48, 32));
   group.add(body);
 
   // Raised beveled upper nose prow armor plate
@@ -1258,14 +1258,14 @@ export function buildBulwarkMesh(): {
     g.scale(1.18, 0.48, 1.0);
     return g;
   });
-  const prow = new THREE.Mesh(prowGeo, armorGoldMat);
+  const prow = new THREE.Mesh(prowGeo, toxicPlateMat);
   prow.position.set(0, 0.22, -0.82);
-  prow.add(makeEdges(prowGeo, 0xffe680, 0.46, 32));
+  prow.add(makeEdges(prowGeo, 0x39ff14, 0.46, 32));
   group.add(prow);
 
-  // Glowing amber reactor core canopy embedded along dorsal spine
+  // Glowing acid-green reactor core canopy embedded along dorsal spine
   const coreGeo = getCachedGeo('gunship_core', () => new THREE.OctahedronGeometry(0.46, 1));
-  const core = new THREE.Mesh(coreGeo, amberGlowMat);
+  const core = new THREE.Mesh(coreGeo, toxicGlowMat);
   core.scale.set(0.95, 0.62, 1.85);
   core.position.set(0, 0.42, 0.05);
   group.add(core);
@@ -1292,7 +1292,7 @@ export function buildBulwarkMesh(): {
     return g;
   });
 
-  // Twin heavy rear thruster nozzles + amber exhaust plumes
+  // Twin heavy rear thruster nozzles + toxic acid-green exhaust plumes
   const cowlGeo = getCachedGeo('gunship_cowl', () =>
     new THREE.CylinderGeometry(0.24, 0.3, 0.55, 8).rotateX(Math.PI / 2),
   );
@@ -1302,16 +1302,16 @@ export function buildBulwarkMesh(): {
     g.translate(0, 0, 0.46);
     return g;
   });
-  const plumeMat = makeNeonMat(COLORS.AMBER, 2.55, 0.86);
+  const plumeMat = makeNeonMat(0x39ff14, 2.2, 0.86);
 
   [-1, 1].forEach((side) => {
-    const pod = new THREE.Mesh(podGeo, armorGoldMat);
+    const pod = new THREE.Mesh(podGeo, toxicPlateMat);
     pod.position.set(side * 0.98, 0.02, 0.24);
     pod.scale.x = side;
-    pod.add(makeEdges(podGeo, 0xffe066, 0.45, 32));
+    pod.add(makeEdges(podGeo, 0x39ff14, 0.45, 32));
     group.add(pod);
 
-    const cowl = new THREE.Mesh(cowlGeo, gunmetalMat);
+    const cowl = new THREE.Mesh(cowlGeo, obsidianMat);
     cowl.position.set(side * 0.66, 0.06, 1.24);
     group.add(cowl);
 
@@ -1334,10 +1334,10 @@ export function buildBulwarkMesh(): {
     [-0.92, 0.18, -0.06, Math.PI / 2],
     [0.92, 0.18, -0.06, -Math.PI / 2],
   ].forEach(([x, y, z, ry]) => {
-    const t = new THREE.Mesh(tGeo, gunmetalMat);
+    const t = new THREE.Mesh(tGeo, obsidianMat);
     t.position.set(x, y, z);
     t.rotation.y = ry;
-    const muz = new THREE.Mesh(muzGeo, amberGlowMat);
+    const muz = new THREE.Mesh(muzGeo, toxicGlowMat);
     muz.position.set(0, 0, -0.36);
     t.add(muz);
     group.add(t);
@@ -1360,10 +1360,10 @@ export function buildPulseOrbMesh(): {
   gyroA: THREE.Mesh;
 } {
   const group = new THREE.Group();
-  const magArmorMat = makeHullArmorMat(0x5c1a48, COLORS.MAGENTA, 0.36, true);
-  const brightMagMat = makeHullArmorMat(0x9b2878, COLORS.MAGENTA, 0.46, true);
-  const titaniumMat = makeHullArmorMat(0x3b4860, COLORS.MAGENTA, 0.28, true);
-  const magGlowMat = makeNeonMat(COLORS.MAGENTA, 2.35);
+  const purpleArmorMat = makeHullArmorMat(0x3b0764, 0x7c3aed, 0.32, true);
+  const brightPurpleMat = makeHullArmorMat(0x581c87, 0x7c3aed, 0.38, true);
+  const obsidianMat = makeHullArmorMat(0x18181b, 0x27272a, 0.24, true);
+  const purpleGlowMat = makeNeonMat(0x7c3aed, 2.25);
 
   // Solid faceted interceptor fuselage (sleek delta-dart cruiser profile)
   const hullGeo = getCachedGeo('mag_interceptor_hull', () => {
@@ -1373,9 +1373,9 @@ export function buildPulseOrbMesh(): {
     g.scale(1.12, 0.56, 1.0);
     return g;
   });
-  const hull = new THREE.Mesh(hullGeo, magArmorMat);
+  const hull = new THREE.Mesh(hullGeo, purpleArmorMat);
   hull.position.set(0, 0.04, -0.18);
-  hull.add(makeEdges(hullGeo, 0xff80d4, 0.46, 32));
+  hull.add(makeEdges(hullGeo, 0x9333ea, 0.46, 32));
   group.add(hull);
 
   // Lower solid beveled cruiser chassis keel
@@ -1404,11 +1404,11 @@ export function buildPulseOrbMesh(): {
     g.translate(0, -0.22, 0);
     return g;
   });
-  const keel = new THREE.Mesh(keelGeo, titaniumMat);
-  keel.add(makeEdges(keelGeo, COLORS.MAGENTA, 0.46, 32));
+  const keel = new THREE.Mesh(keelGeo, obsidianMat);
+  keel.add(makeEdges(keelGeo, 0x7c3aed, 0.46, 32));
   group.add(keel);
 
-  // Thick solid wing-tip engine nacelles & twin glowing magenta thruster cones
+  // Thick solid wing-tip engine nacelles & twin glowing royal-purple thruster cones
   const podGeo = getCachedGeo('mag_interceptor_pod', () => {
     const sh = new THREE.Shape();
     sh.moveTo(0, 0.68);
@@ -1435,17 +1435,17 @@ export function buildPulseOrbMesh(): {
     g.translate(0, 0, 0.39);
     return g;
   });
-  const thrMat = makeNeonMat(0xff42aa, 2.5, 0.88);
+  const thrMat = makeNeonMat(0x7c3aed, 2.25, 0.88);
   const seamGeo = getCachedGeo('mag_interceptor_seam', () => new THREE.BoxGeometry(0.08, 0.09, 1.05));
 
   [-1, 1].forEach((side) => {
-    const pod = new THREE.Mesh(podGeo, brightMagMat);
+    const pod = new THREE.Mesh(podGeo, brightPurpleMat);
     pod.position.set(side * 0.82, 0.02, 0.24);
     pod.scale.x = side;
-    pod.add(makeEdges(podGeo, 0xffaaee, 0.44, 32));
+    pod.add(makeEdges(podGeo, 0x9333ea, 0.44, 32));
     group.add(pod);
 
-    const seam = new THREE.Mesh(seamGeo, magGlowMat);
+    const seam = new THREE.Mesh(seamGeo, purpleGlowMat);
     seam.position.set(side * 0.62, 0.18, 0.18);
     seam.rotation.y = side > 0 ? -0.4 : 0.4;
     group.add(seam);
@@ -1455,22 +1455,22 @@ export function buildPulseOrbMesh(): {
     group.add(thr);
   });
 
-  // Pulsing glossy magenta reactor core mounted cleanly on dorsal hull (reuses abdomen anim slot)
+  // Pulsing royal-purple reactor core mounted cleanly on dorsal hull (reuses abdomen anim slot)
   const coreGeo = getCachedGeo('mag_interceptor_core', () => new THREE.SphereGeometry(0.38, 16, 12));
-  const abdomen = new THREE.Mesh(coreGeo, magGlowMat);
+  const abdomen = new THREE.Mesh(coreGeo, purpleGlowMat);
   abdomen.scale.set(0.86, 0.82, 1.48);
   abdomen.position.set(0, 0.26, 0.05);
   group.add(abdomen);
 
-  // Sleek metallic canopy nose emitter
+  // Sleek metallic canopy nose emitter (crimson danger glint)
   const noseGeo = getCachedGeo('mag_interceptor_nose', () => new THREE.ConeGeometry(0.14, 0.42, 4).rotateX(-Math.PI / 2));
-  const nose = new THREE.Mesh(noseGeo, makeNeonMat(0xffa6e6, 2.6));
+  const nose = new THREE.Mesh(noseGeo, makeNeonMat(0xdc2626, 2.25));
   nose.position.set(0, 0.04, -1.48);
   group.add(nose);
 
-  // Orbiting magenta energy gyro ring around the cruiser's mid-section
+  // Orbiting royal-purple energy gyro ring around the cruiser's mid-section
   const gyroGeo = getCachedGeo('mag_interceptor_gyro', () => new THREE.TorusGeometry(0.96, 0.058, 8, 28));
-  const gyroA = new THREE.Mesh(gyroGeo, makeNeonMat(0xff66c2, 2.15));
+  const gyroA = new THREE.Mesh(gyroGeo, makeNeonMat(0x7c3aed, 2.05));
   gyroA.position.set(0, 0.08, 0.16);
   gyroA.rotation.x = Math.PI * 0.48;
   group.add(gyroA);
@@ -1490,31 +1490,22 @@ export function buildPrismSplitterMesh(): {
   orbiters: THREE.Group;
 } {
   const group = new THREE.Group();
-  const titaniumMat = makeHullArmorMat(0x4c5d78, COLORS.CYAN, 0.36, true);
-  const silverHullMat = makeHullArmorMat(0x7d92b0, COLORS.VIOLET, 0.34, true);
-  const iridMat = new THREE.MeshPhysicalMaterial({
-    color: 0xdff6ff,
-    metalness: 0.4,
-    roughness: 0.12,
-    iridescence: 1.0,
-    iridescenceIOR: 1.8,
-    clearcoat: 1.0,
-    emissive: 0x3b82f6,
-    emissiveIntensity: 0.25,
-  });
+  const obsidianMat = makeHullArmorMat(0x18181b, 0x27272a, 0.24, true);
+  const crimsonHullMat = makeHullArmorMat(0x450a0a, 0xdc2626, 0.28, true);
+  const purpleAlloyMat = makeHullArmorMat(0x2e1065, 0x7c3aed, 0.30, true);
 
   // Heavy solid armored rear bridge housing the engine block
   const chassisGeo = getCachedGeo('elite_chassis', () => new THREE.BoxGeometry(2.15, 0.62, 1.38));
-  const chassis = new THREE.Mesh(chassisGeo, titaniumMat);
+  const chassis = new THREE.Mesh(chassisGeo, obsidianMat);
   chassis.position.set(0, 0.0, 0.68);
-  chassis.add(makeEdges(chassisGeo, COLORS.CYAN, 0.52, 32));
+  chassis.add(makeEdges(chassisGeo, 0xdc2626, 0.52, 32));
   group.add(chassis);
 
   // Upper beveled dorsal armor cowling
   const cowlGeo = getCachedGeo('elite_cowl', () => new THREE.BoxGeometry(1.42, 0.3, 0.96));
-  const cowl = new THREE.Mesh(cowlGeo, silverHullMat);
+  const cowl = new THREE.Mesh(cowlGeo, purpleAlloyMat);
   cowl.position.set(0, 0.42, 0.72);
-  cowl.add(makeEdges(cowlGeo, COLORS.GOLD, 0.48, 32));
+  cowl.add(makeEdges(cowlGeo, 0x39ff14, 0.46, 32));
   group.add(cowl);
 
   // Two massive SOLID volumetric 3D forward armored prongs (sculpted tapered hulls, zero flat slabs!)
@@ -1549,73 +1540,72 @@ export function buildPrismSplitterMesh(): {
 
   [-1, 1].forEach((side) => {
     const xPos = side * 1.1;
-    const prong = new THREE.Mesh(prongBodyGeo, iridMat);
+    const prong = new THREE.Mesh(prongBodyGeo, crimsonHullMat);
     prong.position.set(xPos, 0.02, -0.45);
-    prong.add(makeEdges(prongBodyGeo, side < 0 ? COLORS.CYAN : COLORS.MAGENTA, 0.5, 32));
+    prong.add(makeEdges(prongBodyGeo, side < 0 ? 0xff2a4b : 0x39ff14, 0.5, 32));
     group.add(prong);
 
-    const tip = new THREE.Mesh(prongTipGeo, silverHullMat);
+    const tip = new THREE.Mesh(prongTipGeo, obsidianMat);
     tip.position.set(xPos, 0.02, -2.08);
-    tip.add(makeEdges(prongTipGeo, side < 0 ? COLORS.CYAN : COLORS.GOLD, 0.54, 32));
+    tip.add(makeEdges(prongTipGeo, side < 0 ? 0xff2a4b : 0x7c3aed, 0.54, 32));
     group.add(tip);
 
-    const plate = new THREE.Mesh(prongPlateGeo, titaniumMat);
+    const plate = new THREE.Mesh(prongPlateGeo, purpleAlloyMat);
     plate.position.set(xPos, 0.34, -0.25);
     group.add(plate);
 
-    // Glowing inner conduit rail along the firing bay facing the central prism core
+    // Glowing inner conduit rail along the firing bay facing the central hostile core
     const conduit = new THREE.Mesh(
       getCachedGeo('elite_conduit', () => new THREE.BoxGeometry(0.1, 0.16, 1.95)),
-      makeNeonMat(side < 0 ? COLORS.CYAN : COLORS.MAGENTA, 2.55),
+      makeNeonMat(side < 0 ? 0xff2a4b : 0x39ff14, 2.2),
     );
     conduit.position.set(side * 0.78, 0.04, -0.42);
     group.add(conduit);
 
     // Solid thick swept rear stabilizer wing pod
-    const fin = new THREE.Mesh(wingPodGeo, titaniumMat);
+    const fin = new THREE.Mesh(wingPodGeo, obsidianMat);
     fin.position.set(side * 1.62, -0.02, 0.92);
     fin.rotation.y = side * -0.42;
-    fin.add(makeEdges(wingPodGeo, COLORS.GOLD, 0.46, 32));
+    fin.add(makeEdges(wingPodGeo, 0x7c3aed, 0.48, 32));
     group.add(fin);
 
-    // Twin bright thruster exhaust plumes
-    const thr = new THREE.Mesh(thrGeo, makeNeonMat(side < 0 ? COLORS.CYAN : COLORS.AMBER, 2.45, 0.88));
+    // Twin hostile thruster exhaust plumes (crimson / acid green)
+    const thr = new THREE.Mesh(thrGeo, makeNeonMat(side < 0 ? 0xff2a4b : 0x10b981, 2.2, 0.88));
     thr.position.set(side * 0.72, 0.02, 1.42);
     group.add(thr);
   });
 
-  // Glowing iridescent faceted cage around multi-color core suspended between the twin prongs
+  // Dark royal-purple containment cage suspended between the twin prongs
   const octGeo = getCachedGeo('prism_oct', () => new THREE.OctahedronGeometry(0.84, 0));
-  const frame = makeEdges(octGeo, 0xffffff, 0.92);
+  const frame = makeEdges(octGeo, 0x7c3aed, 0.88);
   frame.position.set(0, 0.14, -0.35);
   group.add(frame);
 
   const crystalMat = new THREE.MeshPhysicalMaterial({
-    color: 0xeaf8ff,
-    metalness: 0.22,
-    roughness: 0.08,
-    transmission: softwareGlMode ? 0 : 0.72,
-    ior: 1.65,
-    thickness: 1.0,
-    iridescence: 1.0,
-    iridescenceIOR: 1.65,
-    clearcoat: 1.0,
+    color: 0x3b0764,
+    metalness: 0.35,
+    roughness: 0.18,
+    transmission: softwareGlMode ? 0 : 0.48,
+    ior: 1.55,
+    thickness: 0.9,
+    emissive: 0x7c3aed,
+    emissiveIntensity: 0.25,
     transparent: true,
-    opacity: softwareGlMode ? 0.36 : 0.92,
+    opacity: softwareGlMode ? 0.38 : 0.78,
     depthWrite: false,
   });
   const crystal = new THREE.Mesh(octGeo, crystalMat);
   crystal.position.set(0, 0.14, -0.35);
   group.add(crystal);
 
-  // Three floating glowing elemental cores spinning inside the open twin-prong rift bay
+  // Three floating hostile core pips spinning inside the open twin-prong rift bay
   const orbiters = new THREE.Group();
   orbiters.position.set(0, 0.14, -0.35);
-  const tri = new THREE.Mesh(getCachedGeo('prism_orb_t', () => new THREE.ConeGeometry(0.26, 0.52, 3)), makeNeonMat(COLORS.CYAN, 2.4));
+  const tri = new THREE.Mesh(getCachedGeo('prism_orb_t', () => new THREE.ConeGeometry(0.26, 0.52, 3)), makeNeonMat(0xff2a4b, 2.1));
   tri.position.set(0.48, 0, 0);
-  const sq = new THREE.Mesh(getCachedGeo('prism_orb_s', () => new THREE.BoxGeometry(0.32, 0.32, 0.32)), makeNeonMat(COLORS.AMBER, 2.4));
+  const sq = new THREE.Mesh(getCachedGeo('prism_orb_s', () => new THREE.BoxGeometry(0.32, 0.32, 0.32)), makeNeonMat(0x39ff14, 2.0));
   sq.position.set(-0.24, 0.14, 0.44);
-  const ci = new THREE.Mesh(getCachedGeo('prism_orb_c', () => new THREE.SphereGeometry(0.22, 12, 12)), makeNeonMat(COLORS.MAGENTA, 2.4));
+  const ci = new THREE.Mesh(getCachedGeo('prism_orb_c', () => new THREE.SphereGeometry(0.22, 12, 12)), makeNeonMat(0x7c3aed, 2.1));
   ci.position.set(-0.24, -0.14, -0.44);
   orbiters.add(tri, sq, ci);
   group.add(orbiters);
@@ -1675,52 +1665,52 @@ export function buildRingDreadnoughtMesh(): {
     );
 
   const group = new THREE.Group();
-  const slateMat = bossArmor(0x1e293b, 0x00d8ff, 0.22);
-  const bronzeMat = bossArmor(0x78350f, 0xf59e0b, 0.26);
-  const bronzeDarkMat = bossArmor(0x451a03, 0xf59e0b, 0.22);
-  const cyanTrimMat = bossTrim(0x00d8ff, 0.38);
-  const amberTrimMat = bossTrim(0xf59e0b, 0.38);
-  const magTrimMat = bossTrim(0xec4899, 0.36);
+  const obsidianMat = bossArmor(0x18181b, 0x27272a, 0.22);
+  const crimsonArmorMat = bossArmor(0x7f1d1d, 0xdc2626, 0.26);
+  const crimsonDarkMat = bossArmor(0x450a0a, 0xdc2626, 0.22);
+  const acidTrimMat = bossTrim(0x10b981, 0.36);
+  const crimsonTrimMat = bossTrim(0xdc2626, 0.38);
+  const purpleTrimMat = bossTrim(0x7c3aed, 0.36);
 
   const hullRing = new THREE.Group();
   const outerR = 6.2;
   const midR = 4.45;
   const innerR = 2.85;
 
-  // Segmented armored outer ring hull: 24 beveled bronze/slate armor blocks linked by recessed glowing conduits
+  // Segmented armored outer ring hull: 24 beveled crimson/obsidian armor blocks linked by recessed glowing conduits
   const segGeo = new THREE.BoxGeometry(1.36, 0.96, 1.38);
   const segCapGeo = new THREE.BoxGeometry(0.92, 0.34, 0.98);
   const finGeo = new THREE.BoxGeometry(0.32, 0.44, 1.28);
   const conduitGeo = new THREE.BoxGeometry(1.68, 0.18, 0.28);
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
-    const block = new THREE.Mesh(segGeo, i % 2 === 0 ? bronzeMat : slateMat);
+    const block = new THREE.Mesh(segGeo, i % 2 === 0 ? crimsonArmorMat : obsidianMat);
     block.position.set(Math.cos(a) * outerR, 0.16, Math.sin(a) * outerR);
     block.rotation.y = -a + Math.PI / 2;
-    block.add(localEdges(segGeo, 0xf59e0b, 0.45));
+    block.add(localEdges(segGeo, 0xff2a4b, 0.45));
     hullRing.add(block);
 
-    const cap = new THREE.Mesh(segCapGeo, i % 2 === 0 ? bronzeDarkMat : bronzeMat);
+    const cap = new THREE.Mesh(segCapGeo, i % 2 === 0 ? crimsonDarkMat : crimsonArmorMat);
     cap.position.set(Math.cos(a) * outerR, 0.72, Math.sin(a) * outerR);
     cap.rotation.y = -a + Math.PI / 2;
     hullRing.add(cap);
 
     // Outer cooling radiator fins protruding around perimeter
-    const fin = new THREE.Mesh(finGeo, i % 3 === 0 ? bronzeMat : slateMat);
+    const fin = new THREE.Mesh(finGeo, i % 3 === 0 ? crimsonArmorMat : obsidianMat);
     fin.position.set(Math.cos(a) * (outerR + 0.92), 0.1, Math.sin(a) * (outerR + 0.92));
     fin.rotation.y = -a + Math.PI / 2;
-    fin.add(localEdges(finGeo, 0x00d8ff, 0.42));
+    fin.add(localEdges(finGeo, 0x39ff14, 0.42));
     hullRing.add(fin);
 
     // Recessed glowing energy conduit linking adjacent ring blocks
     const ca = a + Math.PI / 24;
-    const cond = new THREE.Mesh(conduitGeo, i % 2 === 0 ? amberTrimMat : cyanTrimMat);
+    const cond = new THREE.Mesh(conduitGeo, i % 2 === 0 ? crimsonTrimMat : acidTrimMat);
     cond.position.set(Math.cos(ca) * outerR, 0.2, Math.sin(ca) * outerR);
     cond.rotation.y = -ca + Math.PI / 2;
     hullRing.add(cond);
   }
 
-  // MIDDLE RING: segmented gunmetal rail + 16 magenta-trimmed reactor nodes
+  // MIDDLE RING: segmented obsidian rail + 16 royal-purple reactor nodes
   const midSegGeo = new THREE.BoxGeometry(1.18, 0.34, 0.56);
   const nodeGeo = new THREE.OctahedronGeometry(0.46, 0);
   const nodeCapGeo = new THREE.CylinderGeometry(0.56, 0.62, 0.22, 6);
@@ -1729,18 +1719,18 @@ export function buildRingDreadnoughtMesh(): {
     const nx = Math.cos(a) * midR;
     const nz = Math.sin(a) * midR;
 
-    const mSeg = new THREE.Mesh(midSegGeo, slateMat);
+    const mSeg = new THREE.Mesh(midSegGeo, obsidianMat);
     mSeg.position.set(nx, 0.08, nz);
     mSeg.rotation.y = -a + Math.PI / 2;
     hullRing.add(mSeg);
 
-    const nCap = new THREE.Mesh(nodeCapGeo, bronzeDarkMat);
+    const nCap = new THREE.Mesh(nodeCapGeo, crimsonDarkMat);
     nCap.position.set(nx, 0.22, nz);
     hullRing.add(nCap);
 
-    const node = new THREE.Mesh(nodeGeo, magTrimMat);
+    const node = new THREE.Mesh(nodeGeo, purpleTrimMat);
     node.position.set(nx, 0.46, nz);
-    node.add(localEdges(nodeGeo, 0xec4899, 0.5));
+    node.add(localEdges(nodeGeo, 0x7c3aed, 0.5));
     hullRing.add(node);
   }
 
@@ -1751,26 +1741,26 @@ export function buildRingDreadnoughtMesh(): {
   const tHousingGeo = new THREE.BoxGeometry(0.98, 0.54, 0.96);
   const tBarrelGeo = new THREE.CylinderGeometry(0.11, 0.15, 1.75, 8).rotateX(Math.PI / 2);
   const tCoreColors = [
-    0x00d8ff,
-    0xf59e0b,
-    0xec4899,
-    0x00d8ff,
-    0xf59e0b,
-    0xec4899,
-    0x00d8ff,
-    0xf59e0b,
+    0xff2a4b,
+    0x39ff14,
+    0x7c3aed,
+    0xff2a4b,
+    0x39ff14,
+    0x7c3aed,
+    0xff2a4b,
+    0x39ff14,
   ];
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
     const tGroup = new THREE.Group();
     tGroup.position.set(Math.cos(a) * outerR, 1.0, Math.sin(a) * outerR);
 
-    const plinth = new THREE.Mesh(tPlinthGeo, bronzeDarkMat);
+    const plinth = new THREE.Mesh(tPlinthGeo, crimsonDarkMat);
     tGroup.add(plinth);
 
     const head = new THREE.Group();
     head.position.y = 0.4;
-    const housing = new THREE.Mesh(tHousingGeo, i % 2 === 0 ? slateMat : bronzeMat);
+    const housing = new THREE.Mesh(tHousingGeo, i % 2 === 0 ? obsidianMat : crimsonArmorMat);
     housing.add(localEdges(tHousingGeo, tCoreColors[i], 0.52));
     const sensor = new THREE.Mesh(
       new THREE.SphereGeometry(0.24, 10, 8),
@@ -1778,7 +1768,7 @@ export function buildRingDreadnoughtMesh(): {
     );
     sensor.position.set(0, 0.36, 0);
 
-    const bL = new THREE.Mesh(tBarrelGeo, slateMat);
+    const bL = new THREE.Mesh(tBarrelGeo, obsidianMat);
     bL.position.set(-0.26, 0.04, -1.04);
     const bR = bL.clone();
     bR.position.x = 0.26;
@@ -1801,17 +1791,17 @@ export function buildRingDreadnoughtMesh(): {
   const spokeStripGeo = new THREE.BoxGeometry(0.18, 0.52, 4.4);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const spoke = new THREE.Mesh(spokeGeo, slateMat);
+    const spoke = new THREE.Mesh(spokeGeo, obsidianMat);
     spoke.position.set(Math.cos(a) * 3.15, -0.02, Math.sin(a) * 3.15);
     spoke.rotation.y = -a + Math.PI / 2;
-    spoke.add(localEdges(spokeGeo, 0xf59e0b, 0.42));
-    const strip = new THREE.Mesh(spokeStripGeo, i % 2 === 0 ? amberTrimMat : cyanTrimMat);
+    spoke.add(localEdges(spokeGeo, 0xdc2626, 0.42));
+    const strip = new THREE.Mesh(spokeStripGeo, i % 2 === 0 ? crimsonTrimMat : acidTrimMat);
     spoke.add(strip);
     hullRing.add(spoke);
   }
   group.add(hullRing);
 
-  // INNER RING: 8 armored cyan-slate wedge shields orbiting the reactor cage
+  // INNER RING: 8 armored obsidian/crimson wedge shields orbiting the reactor cage
   const innerRing = new THREE.Group();
   const inBlockGeo = new THREE.BoxGeometry(1.18, 0.46, 0.56);
   const pyrGeo = new THREE.ConeGeometry(0.54, 1.32, 4);
@@ -1819,39 +1809,39 @@ export function buildRingDreadnoughtMesh(): {
   pyrGeo.rotateZ(Math.PI / 4);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    const blk = new THREE.Mesh(inBlockGeo, slateMat);
+    const blk = new THREE.Mesh(inBlockGeo, obsidianMat);
     blk.position.set(Math.cos(a) * innerR, 0.14, Math.sin(a) * innerR);
     blk.rotation.y = -a + Math.PI / 2;
     innerRing.add(blk);
 
-    const pyr = new THREE.Mesh(pyrGeo, bronzeMat);
+    const pyr = new THREE.Mesh(pyrGeo, crimsonArmorMat);
     pyr.position.set(Math.cos(a) * (innerR + 0.35), 0.36, Math.sin(a) * (innerR + 0.35));
     pyr.rotation.y = -a + Math.PI / 2;
-    pyr.add(localEdges(pyrGeo, 0x00d8ff, 0.55));
+    pyr.add(localEdges(pyrGeo, 0x39ff14, 0.55));
     innerRing.add(pyr);
 
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), bossCoreMat(0x00d8ff, 0.85));
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), bossCoreMat(0x39ff14, 0.85));
     tip.position.set(Math.cos(a) * (innerR + 0.96), 0.36, Math.sin(a) * (innerR + 0.96));
     innerRing.add(tip);
   }
   group.add(innerRing);
 
-  // Central Reactor Cage housing a saturated amber-gold inner core (capped at 0.85 emissive)
-  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.12, 1), bossCoreMat(0xf59e0b, 0.85));
+  // Central Reactor Cage housing a saturated crimson inner core (capped at 0.85 emissive)
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.12, 1), bossCoreMat(0xff2a4b, 0.85));
   group.add(core);
 
   const cageGroup = new THREE.Group();
   const cageBarGeo = new THREE.BoxGeometry(0.18, 2.55, 0.24);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    const bar = new THREE.Mesh(cageBarGeo, bronzeDarkMat);
+    const bar = new THREE.Mesh(cageBarGeo, crimsonDarkMat);
     bar.position.set(Math.cos(a) * 1.56, 0, Math.sin(a) * 1.56);
     bar.rotation.y = -a;
     cageGroup.add(bar);
   }
   group.add(cageGroup);
 
-  const coreHalo = new THREE.Mesh(new THREE.TorusGeometry(2.08, 0.14, 8, 24), cyanTrimMat);
+  const coreHalo = new THREE.Mesh(new THREE.TorusGeometry(2.08, 0.14, 8, 24), acidTrimMat);
   coreHalo.rotation.x = Math.PI * 0.44;
   group.add(coreHalo);
 
@@ -1859,7 +1849,7 @@ export function buildRingDreadnoughtMesh(): {
   const rayGeo = new THREE.ConeGeometry(0.52, 8.6, 6, 1, true);
   rayGeo.translate(0, 4.3, 0);
   const rayMat = new THREE.MeshBasicMaterial({
-    color: 0xf59e0b,
+    color: 0xdc2626,
     transparent: true,
     opacity: 0.28,
     side: THREE.DoubleSide,
@@ -1924,13 +1914,13 @@ export function buildAsphodelLeviathanMesh(): {
     );
 
   const group = new THREE.Group();
-  const hullMat = bossArmor(0x1e293b, 0x00d8ff, 0.22);
-  const deckMat = bossArmor(0x3b0764, 0xec4899, 0.26);
-  const spireMat = bossArmor(0x334155, 0x00d8ff, 0.24);
-  const trimGoldMat = bossArmor(0x78350f, 0xf59e0b, 0.28);
-  const magGlow = bossTrim(0xec4899, 0.38);
-  const cyanNozzle = bossCoreMat(0x00d8ff, 0.85);
-  const magNozzle = bossCoreMat(0xec4899, 0.85);
+  const hullMat = bossArmor(0x18181b, 0x27272a, 0.22);
+  const deckMat = bossArmor(0x2e1065, 0x7c3aed, 0.26);
+  const spireMat = bossArmor(0x27272a, 0x7c3aed, 0.24);
+  const trimCrimsonMat = bossArmor(0x7f1d1d, 0xdc2626, 0.28);
+  const purpleGlow = bossTrim(0x7c3aed, 0.38);
+  const toxicNozzle = bossCoreMat(0x10b981, 0.85);
+  const purpleNozzle = bossCoreMat(0x7c3aed, 0.85);
 
   // Colossal lower main battlecruiser keel
   const keelShape = new THREE.Shape();
@@ -1956,25 +1946,25 @@ export function buildAsphodelLeviathanMesh(): {
   keelGeo.rotateX(-Math.PI / 2);
   keelGeo.translate(0, -0.68, 0);
   const keel = new THREE.Mesh(keelGeo, hullMat);
-  keel.add(localEdges(keelGeo, 0xec4899, 0.45));
+  keel.add(localEdges(keelGeo, 0x7c3aed, 0.45));
   group.add(keel);
 
-  // Layered central armored spine deck + recessed magenta reactor ribs
+  // Layered central armored spine deck + recessed royal-purple reactor ribs
   const spineDeckGeo = new THREE.BoxGeometry(3.4, 0.92, 8.8);
   const spineDeck = new THREE.Mesh(spineDeckGeo, deckMat);
   spineDeck.position.set(0, 0.72, -0.35);
-  spineDeck.add(localEdges(spineDeckGeo, 0xec4899, 0.5));
+  spineDeck.add(localEdges(spineDeckGeo, 0x9333ea, 0.5));
   group.add(spineDeck);
 
   const upperBridgeGeo = new THREE.BoxGeometry(2.3, 0.85, 5.2);
   const upperBridge = new THREE.Mesh(upperBridgeGeo, spireMat);
   upperBridge.position.set(0, 1.48, -1.4);
-  upperBridge.add(localEdges(upperBridgeGeo, 0x00d8ff, 0.52));
+  upperBridge.add(localEdges(upperBridgeGeo, 0x10b981, 0.5));
   group.add(upperBridge);
 
   const ribGeo = new THREE.BoxGeometry(3.68, 0.22, 0.24);
   [-3.2, -2.0, -0.8, 0.4, 1.6, 2.8].forEach((oz) => {
-    const rib = new THREE.Mesh(ribGeo, magGlow);
+    const rib = new THREE.Mesh(ribGeo, purpleGlow);
     rib.position.set(0, 1.02, oz);
     group.add(rib);
   });
@@ -1984,9 +1974,9 @@ export function buildAsphodelLeviathanMesh(): {
   prowGeo.rotateX(Math.PI / 2);
   prowGeo.rotateZ(Math.PI / 4);
   prowGeo.scale(1.1, 0.48, 1.0);
-  const prow = new THREE.Mesh(prowGeo, trimGoldMat);
+  const prow = new THREE.Mesh(prowGeo, trimCrimsonMat);
   prow.position.set(0, 0.12, 6.25);
-  prow.add(localEdges(prowGeo, 0xf59e0b, 0.58));
+  prow.add(localEdges(prowGeo, 0xff2a4b, 0.58));
   group.add(prow);
 
   // Swept heavy wing-armor plates along both flanks
@@ -2004,13 +1994,13 @@ export function buildAsphodelLeviathanMesh(): {
     bevelSegments: 1,
   });
   wingGeo.rotateX(-Math.PI / 2);
-  const wingR = new THREE.Mesh(wingGeo, trimGoldMat);
+  const wingR = new THREE.Mesh(wingGeo, trimCrimsonMat);
   wingR.position.set(0.2, 0.48, -0.15);
-  wingR.add(localEdges(wingGeo, 0x00d8ff, 0.48));
-  const wingL = new THREE.Mesh(wingGeo, trimGoldMat);
+  wingR.add(localEdges(wingGeo, 0x39ff14, 0.44));
+  const wingL = new THREE.Mesh(wingGeo, trimCrimsonMat);
   wingL.scale.x = -1;
   wingL.position.set(-0.2, 0.48, -0.15);
-  wingL.add(localEdges(wingGeo, 0x00d8ff, 0.48));
+  wingL.add(localEdges(wingGeo, 0x39ff14, 0.44));
   group.add(wingL, wingR);
 
   // Towering gothic-industrial bridge & cathedral citadel spires (7 stepped towers)
@@ -2028,7 +2018,7 @@ export function buildAsphodelLeviathanMesh(): {
     const sp = new THREE.Mesh(spireGeo, spireMat);
     sp.position.set(sx, sy * 0.72 + 0.6, sz);
     sp.scale.set(sc * 0.82, sc, sc * 0.82);
-    sp.add(localEdges(spireGeo, 0xf59e0b, 0.55));
+    sp.add(localEdges(spireGeo, 0xdc2626, 0.55));
     group.add(sp);
 
     const b = new THREE.Mesh(buttressGeo, deckMat);
@@ -2044,12 +2034,12 @@ export function buildAsphodelLeviathanMesh(): {
     [-2.4, -0.95, 0.55].forEach((oz) => {
       const sponson = new THREE.Mesh(sponsonGeo, deckMat);
       sponson.position.set(side * 5.35, 0.42, oz);
-      sponson.add(localEdges(sponsonGeo, 0xf59e0b, 0.5));
+      sponson.add(localEdges(sponsonGeo, 0xdc2626, 0.5));
       group.add(sponson);
 
       const gTop = new THREE.Mesh(brlGeo, spireMat);
       gTop.position.set(side * 6.35, 0.52, oz - 0.18);
-      gTop.add(localEdges(brlGeo, 0x00d8ff, 0.45));
+      gTop.add(localEdges(brlGeo, 0x10b981, 0.45));
       const gBot = gTop.clone();
       gBot.position.z = oz + 0.18;
       group.add(gTop, gBot);
@@ -2062,9 +2052,9 @@ export function buildAsphodelLeviathanMesh(): {
   const plumeGeo = new THREE.ConeGeometry(0.42, 1.9, 10, 1, true).rotateX(-Math.PI / 2);
   plumeGeo.translate(0, 0, -0.95);
   const plumeMat = new THREE.MeshBasicMaterial({
-    color: 0x00d8ff,
+    color: 0x10b981,
     transparent: true,
-    opacity: 0.48,
+    opacity: 0.46,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
@@ -2072,12 +2062,12 @@ export function buildAsphodelLeviathanMesh(): {
   [-4.1, -2.75, -1.4, 1.4, 2.75, 4.1].forEach((ex, i) => {
     const cowl = new THREE.Mesh(cowlGeo, hullMat);
     cowl.position.set(ex, 0.12, -5.28);
-    cowl.add(localEdges(cowlGeo, i % 2 === 0 ? 0x00d8ff : 0xec4899, 0.5));
+    cowl.add(localEdges(cowlGeo, i % 2 === 0 ? 0x10b981 : 0x7c3aed, 0.5));
     group.add(cowl);
 
     const nozzle = new THREE.Mesh(
       new THREE.CylinderGeometry(0.36, 0.36, 0.25, 8).rotateX(Math.PI / 2),
-      i % 2 === 0 ? cyanNozzle : magNozzle,
+      i % 2 === 0 ? toxicNozzle : purpleNozzle,
     );
     nozzle.position.set(ex, 0.12, -5.68);
     group.add(nozzle);
@@ -2099,15 +2089,15 @@ export function buildAsphodelLeviathanMesh(): {
   const genBaseGeo = new THREE.CylinderGeometry(0.76, 0.96, 0.62, 6);
   const genCoreGeo = new THREE.OctahedronGeometry(0.46, 0);
   const domeGeo = new THREE.SphereGeometry(0.98, 16, 12);
-  const domeMat = createPhaseAuraMaterial(0x00d8ff);
+  const domeMat = createPhaseAuraMaterial(0x7c3aed);
   genCoords.forEach(([gx, gy, gz], idx) => {
     const g = new THREE.Group();
     g.position.set(gx, gy, gz);
     const base = new THREE.Mesh(genBaseGeo, deckMat);
-    base.add(localEdges(genBaseGeo, idx < 2 ? 0x00d8ff : 0xec4899, 0.55));
+    base.add(localEdges(genBaseGeo, idx < 2 ? 0x10b981 : 0x7c3aed, 0.55));
     const genCore = new THREE.Mesh(
       genCoreGeo,
-      bossCoreMat(idx < 2 ? 0x00d8ff : 0xec4899, 0.85),
+      bossCoreMat(idx < 2 ? 0x10b981 : 0x7c3aed, 0.85),
     );
     genCore.position.y = 0.56;
     const dome = new THREE.Mesh(domeGeo, domeMat);
@@ -2117,15 +2107,15 @@ export function buildAsphodelLeviathanMesh(): {
     generators.push(g);
   });
 
-  // Saturated Magenta inner forward reactor core (capped at 0.85)
-  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.18, 1), bossCoreMat(0xec4899, 0.85));
+  // Saturated Royal-Purple inner forward reactor core (capped at 0.85)
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.18, 1), bossCoreMat(0x7c3aed, 0.85));
   core.position.set(0, 1.48, 2.25);
-  core.add(localEdges(new THREE.IcosahedronGeometry(1.48, 0), 0x00d8ff, 0.6));
+  core.add(localEdges(new THREE.IcosahedronGeometry(1.48, 0), 0x39ff14, 0.56));
   group.add(core);
 
   const coreHalo = new THREE.Mesh(
     new THREE.TorusGeometry(1.92, 0.11, 8, 24),
-    bossTrim(0xf59e0b, 0.36),
+    bossTrim(0xdc2626, 0.36),
   );
   coreHalo.position.set(0, 1.48, 2.25);
   group.add(coreHalo);
@@ -2135,7 +2125,7 @@ export function buildAsphodelLeviathanMesh(): {
   const rayGeo = new THREE.ConeGeometry(0.58, 10.2, 6, 1, true);
   rayGeo.translate(0, 5.1, 0);
   const rayMat = new THREE.MeshBasicMaterial({
-    color: 0xec4899,
+    color: 0x7c3aed,
     transparent: true,
     opacity: 0.28,
     side: THREE.DoubleSide,
